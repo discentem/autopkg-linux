@@ -163,7 +163,8 @@ def run_one(name, info, a):
         for f in glob.glob(os.path.join(munki_repo, "pkgsinfo", "**", "*.plist"), recursive=True):
             with open(f, "rb") as fh:
                 imported.add(plistlib.load(fh).get("name"))
-        if p.returncode != 0 or not imported or not imported <= names:
+        # recipes that legitimately import nothing (MakeCatalogs itself, items already current) only need rc == 0
+        if p.returncode != 0 or (imported and not imported <= names):
             res = {"status": "fail", "reason": f"makecatalogs: rc={p.returncode} imported={sorted(imported)} "
                                                f"catalog={sorted(names)} {p.stderr.strip()[-300:]}", "processor": "makecatalogs"}
     if a.collect and res["status"] == "pass" and name.endswith(".munki"):

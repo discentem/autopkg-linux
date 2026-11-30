@@ -160,8 +160,16 @@ def build_bom(entries: Iterable[BomEntry], arch_sizes=(0, 0, 0)) -> bytes:
         t = len(blocks)
         blocks += [tree(t + 1, 64, 0), paths_block(1, 0, 0, 0, [], 64), struct.pack(">I", rec_i), struct.pack(">I", t)]
 
-    # the Paths leaf chain: leaf 0 is reserved block 3, the rest follow; then the root (is_info=0) pointing at leaf 0
+    # The Paths tree is keyed by (parent path id, name), not by full path: that is the order Apple's tools walk it in.
+    order = sorted(range(len(ents)), key=lambda i: (ids[ents[i].path.rsplit("/", 1)[0]] if ents[i].path != "." else 0,
+                                                    (ents[i].path.rsplit("/", 1)[-1] if ents[i].path != "." else ".").encode()))
+    recs = [recs[i] for i in order]
+    LEAF_CAP = (PB - 12) // 8
     chunks = [recs[i:i + LEAF_MAX] for i in range(0, len(recs), LEAF_MAX)] or [[]]
+    if len(chunks) > LEAF_CAP:
+        raise BomError("too many paths for a two-level Paths tree")
+    # leaf 0 is reserved block 3, the rest follow. One leaf is the tree root itself; several hang off a root node
+    # holding (leaf, last file block in that leaf) pairs, the final pair keyed 0.
     leaf_idx = [3] + [len(blocks) + k for k in range(len(chunks) - 1)]
     for k, chunk in enumerate(chunks):
         items = [(info_i, file_i) for (_r, file_i, info_i) in chunk]
@@ -170,8 +178,12 @@ def build_bom(entries: Iterable[BomEntry], arch_sizes=(0, 0, 0)) -> bytes:
             blocks[3] = blk
         else:
             blocks.append(blk)
-    root = len(blocks)
-    blocks.append(paths_block(0, 1, 0, 0, [(3, chunks[0][0][1] if chunks[0] else 0)], PB))
+    if len(chunks) == 1:
+        root = 3
+    else:
+        root = len(blocks)
+        pairs = [(leaf_idx[k], chunks[k][-1][1] if k + 1 < len(chunks) else 0) for k in range(len(chunks))]
+        blocks.append(paths_block(0, len(chunks) - 1, 0, 0, pairs, PB))
     blocks[2] = tree(root, PB, len(recs))
 
     BLOCK_OFF, VARS_OFF = 512, 128

@@ -15,9 +15,10 @@ for pkg in $(find "$1" -type f -name '*.pkg'); do
   # 3. Apple's installer installs it (CI runners have passwordless sudo); then the app must verify with codesign
   id=$(pkgutil --pkg-info-plist "$pkg" 2>/dev/null | /usr/libexec/PlistBuddy -c 'Print :pkgid' /dev/stdin 2>/dev/null)
   if sudo installer -pkg "$pkg" -target / -dumplog >"$out/install.log" 2>&1; then echo "ok: installer"; else echo "FAIL: installer"; tail -20 "$out/install.log"; fail=1; continue; fi
-  for app in $(sed -n 's|.*<bundle path="\./\(.*\.app\)".*|\1|p' "$out"/x/PackageInfo 2>/dev/null | head -3); do
-    loc=$(sed -n 's|.*install-location="\([^"]*\)".*|\1|p' "$out"/x/PackageInfo | head -1)
-    if codesign --verify --deep --strict "$loc/$app" 2>&1; then echo "ok: codesign --verify --deep --strict $loc/$app"; else echo "FAIL: codesign on installed app"; fail=1; fi
-  done
+  loc=$(sed -n 's|.*install-location="\([^"]*\)".*|\1|p' "$out"/x/PackageInfo | head -1)
+  sed -n 's|.*<bundle path="\./\(.*\.app\)".*|\1|p' "$out"/x/PackageInfo 2>/dev/null | head -3 > "$out/apps.txt"
+  while IFS= read -r app; do
+    if codesign --verify --deep --strict "$loc/$app" 2>&1; then echo "ok: codesign --verify --deep --strict $loc/$app"; else echo "FAIL: codesign on installed app $loc/$app"; fail=1; fi
+  done < "$out/apps.txt"
 done
 exit $fail

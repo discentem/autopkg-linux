@@ -31,7 +31,7 @@ env:
   FORK_RCODESIGN_SHA: 691f4524fd431a9588cf2d39a8dab2b42a758f4b
   MUNKI_TAG: v7.4.2
   MUNKI_SWIFT_RECIPES: ^(Firefox|GoogleChrome|GoogleChromePkg|Handbrake|Spotify|Dropbox|Thunderbird|OmniFocus4)\.munki$
-  MUNKI_FORK_REF: 366983751da792ba4954aa5e1dfc6e3aa605b742   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
+  MUNKI_FORK_REF: c653719fd44e6e803753266291d8b6e3522432a3   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:

@@ -364,6 +364,7 @@ def _applications_in(dirpath: str) -> List[str]:
 def _drag_and_drop(mount: str, o: dict, ensure) -> PlistDict:
     """Pkginfo for a drag-and-drop image (an app, or a folder of apps, copied to /Applications)."""
     item = o.get("item") or ""
+    explicit = bool(item)
     dest_path = o.get("destinationpath")
     if not item:
         for n in sorted(os.listdir(mount)):
@@ -382,15 +383,18 @@ def _drag_and_drop(mount: str, o: dict, ensure) -> PlistDict:
         prefix = mount.rstrip("/") + "/"
         if item.startswith(prefix):
             item = item[len(prefix):]
-        ensure(item)
-        p = os.path.join(mount, item)
-        if os.path.isdir(p) and not is_application(p):
-            apps = _applications_in(p)
-            if apps:
-                return _folder_with_apps(mount, item, apps, o)
+        if explicit:
+            # the item may be a folder of apps or a plain file rather than an app: then it is needed in full
+            p = os.path.join(mount, item)
+            if not (os.path.isdir(p) and get_bundle_info(p) is not None):
+                ensure(item)
+                p = os.path.join(mount, item)
+            if os.path.isdir(p) and not is_application(p):
+                apps = _applications_in(p)
+                if apps:
+                    return _folder_with_apps(mount, item, apps, o)
     if not item:
         raise PkginfoError("No application found on disk image.")
-    ensure(item)
     installs = create_installs_item(os.path.join(mount, item))
     if not installs:
         return {}
@@ -460,8 +464,9 @@ def create_pkginfo_from_dmg(dmgpath: str, o: dict, warn=lambda m: None) -> Plist
     wanted = ["*.pkg", "*.mpkg", "*.app/Contents/Info.plist", "*.app/Resources/Info.plist"]
     if o.get("pkgname"):
         wanted.append(o["pkgname"])
-    if o.get("item"):
-        wanted.append(o["item"])
+    if o.get("item") and not o["item"].startswith("/"):
+        # an explicit item is normally an app: its Info.plist is all that is read (the rest is fetched below if not)
+        wanted += [o["item"].rstrip("/") + "/Contents/Info.plist", o["item"].rstrip("/") + "/Resources/Info.plist"]
     try:
         mount = CACHE.acquire(dmgpath, only=wanted)
     except DmgError as e:

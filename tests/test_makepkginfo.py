@@ -173,3 +173,29 @@ class PopenSelection(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DmgExtractionStaysSelective(unittest.TestCase):
+    """makepkginfo reads one Info.plist from a drag-and-drop image. It once extracted the whole app (580 MB for
+    Firefox, 20 s) to do so; this guards against that coming back."""
+    DMG = os.path.join(ROOT, "work/apps/dl/Adium.dmg")
+
+    @unittest.skipUnless(os.path.exists(DMG), "needs work/apps/dl/Adium.dmg")
+    def test_only_a_handful_of_items_are_extracted(self):
+        from pkgtools import hfsplus
+        counts = []
+        original = hfsplus.HfsPlusVolume.extract
+
+        def counting(self, dest, only=None):
+            n = original(self, dest, only)
+            counts.append(n)
+            return n
+
+        hfsplus.HfsPlusVolume.extract = counting
+        try:
+            rc, info, _ = run(self.DMG)
+        finally:
+            hfsplus.HfsPlusVolume.extract = original
+        self.assertEqual(rc, 0)
+        self.assertEqual(info["installs"][0]["CFBundleIdentifier"], "com.adiumX.adiumX")
+        self.assertLess(sum(counts), 20, f"extracted {sum(counts)} items; the whole app has thousands")

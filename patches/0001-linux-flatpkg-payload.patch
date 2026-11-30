@@ -1,0 +1,78 @@
+diff --git a/Code/autopkglib/FlatPkgUnpacker.py b/Code/autopkglib/FlatPkgUnpacker.py
+index 189c802..40b148f 100755
+--- a/Code/autopkglib/FlatPkgUnpacker.py
++++ b/Code/autopkglib/FlatPkgUnpacker.py
+@@ -76,10 +76,28 @@ class FlatPkgUnpacker(DmgMounter):
+     def unpack_flat_pkg(self) -> None:
+         """Unpacks a flat package using either xar or pkgutil"""
+         if not is_mac():
+-            raise ProcessorError(
+-                "Flat package unpacking is only supported on macOS. "
+-                "The 'pkgutil' and 'xar' utilities are not available on this platform."
+-            )
++            # Linux/other: pure-Python replacement for pkgutil --expand / xar -x
++            try:
++                from pkgtools import expand_flat_pkg
++                from pkgtools.payload import PayloadError
++                from pkgtools.xar import XarError
++            except ImportError:
++                raise ProcessorError(
++                    "Flat package unpacking on this platform requires the "
++                    "'pkgtools' package (autopkg-linux)."
++                )
++            try:
++                expand_flat_pkg(
++                    self.source_path,
++                    self.env["destination_path"],
++                    skip_payload=bool(self.env.get("skip_payload")),
++                    purge=bool(self.env.get("purge_destination")),
++                )
++            except (OSError, XarError, PayloadError, ValueError) as err:
++                raise ProcessorError(
++                    f"extraction of {self.env['flat_pkg_path']} failed: {err}"
++                )
++            return
+ 
+         # Create the directory if needed.
+         if not os.path.exists(self.env["destination_path"]):
+diff --git a/Code/autopkglib/PkgPayloadUnpacker.py b/Code/autopkglib/PkgPayloadUnpacker.py
+index 138002f..7e5b0c6 100755
+--- a/Code/autopkglib/PkgPayloadUnpacker.py
++++ b/Code/autopkglib/PkgPayloadUnpacker.py
+@@ -20,7 +20,7 @@ import os
+ import shutil
+ import subprocess
+ 
+-from autopkglib import Processor, ProcessorError
++from autopkglib import Processor, ProcessorError, is_mac
+ 
+ __all__ = ["PkgPayloadUnpacker"]
+ 
+@@ -70,6 +70,27 @@ class PkgPayloadUnpacker(Processor):
+                 except OSError as err:
+                     raise ProcessorError(f"Can't remove {path}: {err.strerror}")
+ 
++        if not is_mac():
++            try:
++                from pkgtools import extract_payload
++                from pkgtools.payload import PayloadError
++            except ImportError:
++                raise ProcessorError(
++                    "Payload unpacking on this platform requires the "
++                    "'pkgtools' package (autopkg-linux)."
++                )
++            try:
++                extract_payload(
++                    self.env["pkg_payload_path"], self.env["destination_path"]
++                )
++            except (OSError, PayloadError, ValueError) as err:
++                raise ProcessorError(str(err))
++            self.output(
++                f"Unpacked {self.env['pkg_payload_path']} to "
++                f"{self.env['destination_path']}"
++            )
++            return
++
+         # set an error string when ditto or aa fail
+         ditto_error = ""
+         try:

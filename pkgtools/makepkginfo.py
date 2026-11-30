@@ -151,8 +151,8 @@ def make_pkginfo(installeritem: Optional[str], o: argparse.Namespace, warn=lambd
     elif o.nopkg:
         pkginfo["installer_type"] = "nopkg"
 
-    if o.catalog:
-        pkginfo["catalogs"] = o.catalog
+    # Munki's default catalog is "testing" whether or not there is an installer item (checked against Munki 7.4.2)
+    pkginfo["catalogs"] = o.catalog or ["testing"]
     if o.description:
         pkginfo["description"] = _read_file_or_string(o.description)
     if o.displayname:
@@ -200,7 +200,6 @@ def make_pkginfo(installeritem: Optional[str], o: argparse.Namespace, warn=lambd
     if item or o.nopkg:
         pkginfo["_metadata"] = _metadata()
         pkginfo["autoremove"] = bool(o.autoremove)
-        pkginfo.setdefault("catalogs", ["testing"])
     if o.minimum_munki_version:
         pkginfo["minimum_munki_version"] = o.minimum_munki_version
     if o.on_demand:

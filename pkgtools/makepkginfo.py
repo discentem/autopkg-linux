@@ -301,13 +301,26 @@ class _InProcessResult:
 def popen(args, **kwargs):
     """Like subprocess.Popen(args, ...) where args[0] is Munki's makepkginfo.
 
-    If that file exists it is run as is (macOS, or a Munki build installed on Linux). Otherwise this
-    implementation runs in the current process, which also shares the per-run disk image cache."""
+    Which implementation runs is an explicit choice, never a silent substitution:
+
+    * AUTOPKG_MAKEPKGINFO unset (or "munki"): run args[0], Munki's own tool. If it is not installed this raises
+      OSError(ENOENT) saying so and how to opt in to the pure-Python implementation.
+    * AUTOPKG_MAKEPKGINFO=pkgtools: run this module's implementation in the current process (which also shares the
+      per-run disk image cache), and say so on stderr.
+    """
+    import errno
     import io
     import subprocess
 
-    if os.path.exists(args[0]):
-        return subprocess.Popen(args, **kwargs)
-    out, err = io.BytesIO(), io.StringIO()
-    rc = run(list(args[1:]), out, err)
-    return _InProcessResult(rc, out.getvalue(), err.getvalue().encode())
+    choice = os.environ.get("AUTOPKG_MAKEPKGINFO", "").strip().lower()
+    if choice not in ("", "munki", "pkgtools"):
+        raise OSError(errno.EINVAL, f"AUTOPKG_MAKEPKGINFO must be 'munki' or 'pkgtools', not {choice!r}")
+    if choice == "pkgtools":
+        out, err = io.BytesIO(), io.StringIO()
+        err.write("makepkginfo: using the pkgtools Python implementation (AUTOPKG_MAKEPKGINFO=pkgtools), not Munki's tool\n")
+        rc = run(list(args[1:]), out, err)
+        return _InProcessResult(rc, out.getvalue(), err.getvalue().encode())
+    if not os.path.exists(args[0]):
+        raise OSError(errno.ENOENT, f"{args[0]} not found. Install Munki 7 (its Linux build), or set "
+                                    "AUTOPKG_MAKEPKGINFO=pkgtools to use the pure-Python implementation in pkgtools")
+    return subprocess.Popen(args, **kwargs)

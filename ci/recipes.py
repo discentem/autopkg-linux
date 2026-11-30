@@ -130,7 +130,9 @@ def run_one(name, info, a):
     env = dict(os.environ)
     env.update(PYTHONPATH=os.pathsep.join([os.path.abspath(a.repo), os.path.join(os.path.abspath(a.autopkg), "Code")]),
                AUTOPKG_RCODESIGN=os.path.abspath(a.rcodesign), AUTOPKG_RECIPE_MAP_PATH=os.path.abspath(a.recipe_map),
-               HOME=os.path.abspath(work))
+               HOME=os.path.abspath(work),
+               # explicit, not a fallback: Munki 7 has no Linux makepkginfo yet, so these runs use the pkgtools one
+               AUTOPKG_MAKEPKGINFO=os.environ.get("AUTOPKG_MAKEPKGINFO", "pkgtools"))
     cmd = [sys.executable, os.path.join(os.path.abspath(a.autopkg), "Code", "autopkg"), "run", "-v", "--prefs", prefs, name]
     t = time.time()
     attempts = 2

@@ -137,12 +137,38 @@ class XarOrder(unittest.TestCase):
                     self.assertEqual(x.names(), want, f"reverse_toc={reverse}")
 
 
-class PopenShim(unittest.TestCase):
-    def test_runs_in_process_when_munki_is_missing(self):
+class PopenSelection(unittest.TestCase):
+    """Which makepkginfo runs is chosen explicitly; there is no silent fallback."""
+
+    def setUp(self):
+        self._saved = os.environ.pop("AUTOPKG_MAKEPKGINFO", None)
+
+    def tearDown(self):
+        os.environ.pop("AUTOPKG_MAKEPKGINFO", None)
+        if self._saved is not None:
+            os.environ["AUTOPKG_MAKEPKGINFO"] = self._saved
+
+    def test_missing_munki_is_an_error_that_says_how_to_opt_in(self):
+        with self.assertRaises(OSError) as cm:
+            mk.popen(["/usr/local/munki/definitely-missing", "--version"])
+        self.assertIn("AUTOPKG_MAKEPKGINFO=pkgtools", str(cm.exception))
+
+    def test_opting_in_runs_pkgtools_and_says_so(self):
+        os.environ["AUTOPKG_MAKEPKGINFO"] = "pkgtools"
         p = mk.popen(["/usr/local/munki/definitely-missing", "--version"])
         out, err = p.communicate()
         self.assertEqual(p.returncode, 0)
         self.assertIn(b"pkgtools-makepkginfo", out)
+        self.assertIn(b"using the pkgtools Python implementation", err)
+
+    def test_existing_munki_tool_wins_when_not_opted_in(self):
+        p = mk.popen(["/bin/echo", "ran-the-real-binary"], stdout=-1, stderr=-1)
+        self.assertEqual(p.communicate()[0].strip(), b"ran-the-real-binary")
+
+    def test_unknown_value_is_rejected(self):
+        os.environ["AUTOPKG_MAKEPKGINFO"] = "python"
+        with self.assertRaises(OSError):
+            mk.popen(["/usr/local/munki/makepkginfo"])
 
 
 if __name__ == "__main__":

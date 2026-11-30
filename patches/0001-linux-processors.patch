@@ -422,14 +422,20 @@ index 7aaf3e3..7227387 100755
              )
              out, err = proc.communicate()
 diff --git a/Code/autopkglib/MunkiSetDefaultCatalog.py b/Code/autopkglib/MunkiSetDefaultCatalog.py
-index 090c5e2..d292968 100755
+index 090c5e2..ef54c88 100755
 --- a/Code/autopkglib/MunkiSetDefaultCatalog.py
 +++ b/Code/autopkglib/MunkiSetDefaultCatalog.py
-@@ -27,6 +27,9 @@ except ImportError:
+@@ -27,6 +27,15 @@ except ImportError:
          "in " + __name__
      )
  
-+    def CFPreferencesCopyAppValue(key, app_id):  # no macOS preferences: no default catalog
++    def CFPreferencesCopyAppValue(key, app_id):
++        # No macOS preferences here, so munkiimport's default_catalog cannot be read. Say so instead of
++        # quietly leaving the pkginfo's own catalogs in place.
++        log(
++            "WARNING: macOS preferences are not available; the default catalog set for munkiimport "
++            "cannot be read, so the pkginfo keeps the catalogs it already has."
++        )
 +        return None
 +
  __all__ = ["MunkiSetDefaultCatalog"]
@@ -561,10 +567,10 @@ index 138002f..7e5b0c6 100755
          ditto_error = ""
          try:
 diff --git a/Code/autopkglib/Unarchiver.py b/Code/autopkglib/Unarchiver.py
-index 9264c86..3afecac 100755
+index 9264c86..b412a0f 100755
 --- a/Code/autopkglib/Unarchiver.py
 +++ b/Code/autopkglib/Unarchiver.py
-@@ -154,6 +154,16 @@ class Unarchiver(Processor):
+@@ -154,6 +154,19 @@ class Unarchiver(Processor):
          try:
              # Validate archive members for security before extraction
              self._validate_archive_members(archive, destination_path)
@@ -573,11 +579,14 @@ index 9264c86..3afecac 100755
 +                # macOS app bundles; pkgtools extracts like unzip/ditto do (and refuses to write through symlinks)
 +                try:
 +                    from pkgtools.zipextract import extract_zip
-+                except ImportError:
-+                    extract_zip = None
-+                if extract_zip is not None:
-+                    extract_zip(archive_path, destination_path)
-+                    return
++                except ImportError as ex:
++                    raise ProcessorError(
++                        "Extracting zip archives with native Python on this platform requires the 'pkgtools' "
++                        "package (autopkg-linux): zipfile alone would turn symlinks into files and drop "
++                        "permissions, which corrupts macOS app bundles."
++                    ) from ex
++                extract_zip(archive_path, destination_path)
++                return
              archive.extractall(path=destination_path)  # nosec B202
          except Exception as ex:
              raise ProcessorError(

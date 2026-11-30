@@ -28,7 +28,7 @@ env:
   RECIPES_REPO: autopkg/recipes
   RECIPES_SHA: 0f7b61ab061c77710be4140c404910a11f89fc7b
   FORK_RCODESIGN_REPO: discentem/apple-platform-rs
-  FORK_RCODESIGN_SHA: a10a8ed2a48c6a120929f86a6d2dab15a05763c0
+  FORK_RCODESIGN_SHA: 2ed319a6c71898ea503abb6bc87e7ce7edb2b21c
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:

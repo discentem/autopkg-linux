@@ -39,6 +39,34 @@
   "status": "pass",
   "reason": ""
  },
+ "OmniDiskSweeper.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus4.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus4.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraffle7.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutliner5.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutliner5.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Puppet-Agent.download": {
+  "status": "pass",
+  "reason": ""
+ },
  "Spotify.download": {
   "status": "pass",
   "reason": ""

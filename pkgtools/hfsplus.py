@@ -129,10 +129,13 @@ class HfsPlusVolume:
         tree = _BTree(_Fork(self, logical, ext))
         for key, rec in tree.leaf_records():
             ftype, _pad, fid, start = struct.unpack(">BBII", key[:10])
+            # the key's start block belongs to the record's FIRST extent; each later one starts after the previous
             for i in range(8):
                 s, c = struct.unpack(">II", rec[8 * i:8 * i + 8])
-                if c:
-                    self._overflow.setdefault((fid, ftype), []).append((start, s, c))
+                if not c:
+                    break
+                self._overflow.setdefault((fid, ftype), []).append((start, s, c))
+                start += c
 
     def _full_extents(self, fid, ftype, first, total_blocks):
         self._load_overflow()

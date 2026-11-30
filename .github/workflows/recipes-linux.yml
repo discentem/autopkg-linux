@@ -1,0 +1,153 @@
+name: AutoPkg recipes on Linux
+
+# Runs the AutoPkg recipe repo on a stock Ubuntu runner: no macOS, no Apple tools.
+#   push / PR : unit tests + a small smoke subset of recipes
+#   nightly   : every recipe (vendors change; regressions are judged against ci/expected.json)
+#   manual    : choose a recipe filter, or everything
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "Regex of recipe names to run (empty = all)"
+        required: false
+        default: ""
+
+concurrency:
+  group: recipes-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Everything that influences results is pinned, so a red run means *our* change (or a vendor), not drift.
+  AUTOPKG_REPO: autopkg/autopkg
+  AUTOPKG_SHA: e9e52c03baafcd44af7ecf18ecdbb4a73701bc8b
+  RECIPES_REPO: autopkg/recipes
+  RECIPES_SHA: 0f7b61ab061c77710be4140c404910a11f89fc7b
+  RCODESIGN_REPO: discentem/apple-platform-rs
+  RCODESIGN_SHA: a10a8ed2a48c6a120929f86a6d2dab15a05763c0
+  PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
+
+jobs:
+  unit:
+    name: Python unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      # Tests that need downloaded apps/pkgs skip themselves; the synthetic-archive tests always run.
+      - run: python -m unittest discover -s tests -v
+
+  rcodesign:
+    name: Build rcodesign fork (verify-strict)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.RCODESIGN_REPO }}
+          ref: ${{ env.RCODESIGN_SHA }}
+          path: rcodesign-fork
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: rcodesign-fork }
+      - name: Build
+        working-directory: rcodesign-fork
+        run: cargo build --release -p apple-codesign
+      - name: Unit tests for the verifier (requirement parser, pinned Apple root)
+        working-directory: rcodesign-fork
+        run: cargo test --release -p apple-codesign --lib -- trust verify_bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rcodesign
+          path: rcodesign-fork/target/release/rcodesign
+          if-no-files-found: error
+
+  recipes:
+    name: Recipes (shard ${{ matrix.shard }}/${{ matrix.shards }})
+    needs: [rcodesign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shards: [4]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.AUTOPKG_REPO }}", ref: "${{ env.AUTOPKG_SHA }}", path: src/autopkg }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.RECIPES_REPO }}", ref: "${{ env.RECIPES_SHA }}", path: src/recipes }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: rcodesign, path: bin }
+      - name: Prepare
+        run: |
+          chmod +x bin/rcodesign
+          pip install $PYTHON_DEPS
+          git -C src/autopkg apply "$GITHUB_WORKSPACE/patches/0001-linux-processors.patch"
+          openssl version   # not used for verification any more; just for the log
+      - name: Which recipes
+        id: which
+        run: |
+          # PRs and pushes: smoke subset. Nightly / manual: everything (or the requested filter).
+          if [ "${{ github.event_name }}" = "pull_request" ] || [ "${{ github.event_name }}" = "push" ]; then
+            echo "only=^($(paste -sd'|' ci/smoke.txt))\$" >> "$GITHUB_OUTPUT"
+          else
+            echo "only=${{ github.event.inputs.only }}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run recipes
+        run: |
+          python ci/recipes.py run \
+            --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
+            --work "$RUNNER_TEMP/work" --out results-${{ matrix.shard }}.json \
+            --only '${{ steps.which.outputs.only }}' --shard ${{ matrix.shard }}/${{ matrix.shards }} \
+            --jobs 4 --timeout 900 --collect "$RUNNER_TEMP/built"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.shard }}
+          path: |
+            results-${{ matrix.shard }}.json
+            ${{ runner.temp }}/work/logs
+          if-no-files-found: warn
+      # Packages this shard built, for the macOS validation job (only PR/push smoke runs: they are few and small)
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+        with:
+          name: built-pkgs-${{ matrix.shard }}
+          path: ${{ runner.temp }}/built
+          if-no-files-found: ignore
+
+  report:
+    name: Compare with expectations
+    needs: [recipes]
+    if: always() && needs.recipes.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: results-*, merge-multiple: true, path: results }
+      - name: Report (fails on regressions only)
+        run: |
+          python ci/recipes.py report --results results/results-*.json \
+            --expected ci/expected.json --summary "$GITHUB_STEP_SUMMARY"
+
+  mac-validate:
+    name: Packages built on Linux accepted by Apple's tools (macOS)
+    needs: [recipes]
+    if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: built-pkgs-*, merge-multiple: true, path: built }
+      - name: pkgutil --expand-full, lsbom, installer, codesign
+        run: sh ci/mac_validate.sh built

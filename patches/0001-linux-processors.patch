@@ -1,5 +1,5 @@
 diff --git a/Code/autopkglib/CodeSignatureVerifier.py b/Code/autopkglib/CodeSignatureVerifier.py
-index 525c820..3ead5a0 100755
+index 525c820..a4b5d88 100755
 --- a/Code/autopkglib/CodeSignatureVerifier.py
 +++ b/Code/autopkglib/CodeSignatureVerifier.py
 @@ -211,17 +211,38 @@ class CodeSignatureVerifier(DmgMounter):
@@ -92,6 +92,15 @@ index 525c820..3ead5a0 100755
          # Validate argument types before doing any work.
          requirement = self.env.get("requirement")
          if requirement is not None and not isinstance(requirement, str):
+@@ -468,7 +507,7 @@ class CodeSignatureVerifier(DmgMounter):
+                 )
+             else:
+                 # process path with glob.glob
+-                matches = glob(input_path)
++                matches = self.glob_ci(input_path)
+             if len(matches) == 0:
+                 raise ProcessorError(
+                     f"Error processing path '{input_path}' with glob. "
 @@ -487,8 +526,8 @@ class CodeSignatureVerifier(DmgMounter):
                      f"globbed '{input_path}'."
                  )
@@ -103,8 +112,21 @@ index 525c820..3ead5a0 100755
  
              # Get the input file extension and use pkgutil
              # for .pkg, .mpkg and .xip files.
+diff --git a/Code/autopkglib/Copier.py b/Code/autopkglib/Copier.py
+index 6bf4dbe..41aa6b7 100755
+--- a/Code/autopkglib/Copier.py
++++ b/Code/autopkglib/Copier.py
+@@ -95,7 +95,7 @@ class Copier(DmgMounter):
+                 )
+             else:
+                 # process path with glob.glob
+-                matches = glob.glob(source_path, recursive=True)
++                matches = self.glob_ci(source_path, recursive=True)
+             if len(matches) == 0:
+                 raise ProcessorError(
+                     f"Error processing path '{source_path}' with glob. "
 diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
-index d3d0a34..1662d49 100755
+index d3d0a34..0d811d1 100755
 --- a/Code/autopkglib/DmgMounter.py
 +++ b/Code/autopkglib/DmgMounter.py
 @@ -37,6 +37,7 @@ class DmgMounter(Processor):
@@ -141,7 +163,30 @@ index d3d0a34..1662d49 100755
          return mounted_path
  
      def validate_paths_in_mount(self, mount_point, paths):
-@@ -150,13 +163,35 @@ class DmgMounter(Processor):
+@@ -79,10 +92,21 @@ class DmgMounter(Processor):
+                     f"DMG path '{path}' resolves outside the mounted image."
+                 )
+ 
++    def glob_ci(self, pattern, recursive=False):
++        """glob.glob; on non-macOS, fall back to case-insensitive matching (macOS volumes are
++        case-insensitive by default, and recipes rely on it)."""
++        if is_mac():
++            return glob.glob(pattern, recursive=recursive)
++        try:
++            from pkgtools.pathutil import glob_ci
++        except ImportError:
++            return glob.glob(pattern, recursive=recursive)
++        return glob_ci(pattern, recursive=recursive)
++
+     def glob_paths_in_mount(self, mount_point, dmg_source_path, recursive=False):
+         """Glob a DMG-relative path and ensure all matches stay in mount_point."""
+         mounted_path = self.path_in_mount(mount_point, dmg_source_path)
+-        matches = glob.glob(mounted_path, recursive=recursive)
++        matches = self.glob_ci(mounted_path, recursive=recursive)
+         self.validate_paths_in_mount(mount_point, matches)
+         return mounted_path, matches
+ 
+@@ -150,13 +174,35 @@ class DmgMounter(Processor):
  
          return has_sla
  
@@ -181,7 +226,7 @@ index d3d0a34..1662d49 100755
  
          # Make sure we don't try to mount something twice.
          if pathname in self.mounts:
-@@ -213,16 +248,17 @@ class DmgMounter(Processor):
+@@ -213,16 +259,17 @@ class DmgMounter(Processor):
  
      def unmount(self, pathname) -> None:
          """Unmount previously mounted image."""
@@ -205,6 +250,46 @@ index d3d0a34..1662d49 100755
          # Call hdiutil.
          try:
              proc = subprocess.Popen(
+diff --git a/Code/autopkglib/FileFinder.py b/Code/autopkglib/FileFinder.py
+index 01a1679..cb8cbfb 100755
+--- a/Code/autopkglib/FileFinder.py
++++ b/Code/autopkglib/FileFinder.py
+@@ -57,7 +57,7 @@ class FileFinder(DmgMounter):
+         """If multiple files are found the last alphanumerically sorted found
+         file is returned"""
+ 
+-        glob_matches = glob(pattern, recursive=True)
++        glob_matches = self.glob_ci(pattern, recursive=True)
+ 
+         if len(glob_matches) < 1:
+             raise ProcessorError("No matching filename found")
+diff --git a/Code/autopkglib/FlatPkgPacker.py b/Code/autopkglib/FlatPkgPacker.py
+index a90167a..8534a56 100755
+--- a/Code/autopkglib/FlatPkgPacker.py
++++ b/Code/autopkglib/FlatPkgPacker.py
+@@ -43,10 +43,18 @@ class FlatPkgPacker(Processor):
+     def flatten(self, source_dir, dest_pkg):
+         """Flattens a previously expanded flat package"""
+         if not is_mac():
+-            raise ProcessorError(
+-                "Flat package packing is only supported on macOS. "
+-                "The 'pkgutil' utility is not available on this platform."
+-            )
++            try:
++                from pkgtools.pkgbuild import PkgBuildError, flatten_dir
++            except ImportError:
++                raise ProcessorError(
++                    "Flat package packing on this platform requires the "
++                    "'pkgtools' package (autopkg-linux)."
++                )
++            try:
++                flatten_dir(source_dir, dest_pkg)
++            except (PkgBuildError, OSError) as err:
++                raise ProcessorError(f"flattening {source_dir}: {err}") from err
++            return
+ 
+         try:
+             subprocess.check_call(
 diff --git a/Code/autopkglib/FlatPkgUnpacker.py b/Code/autopkglib/FlatPkgUnpacker.py
 index 189c802..99bedb3 100755
 --- a/Code/autopkglib/FlatPkgUnpacker.py
@@ -244,6 +329,90 @@ index 189c802..99bedb3 100755
  
          # Create the directory if needed.
          if not os.path.exists(self.env["destination_path"]):
+diff --git a/Code/autopkglib/PkgCopier.py b/Code/autopkglib/PkgCopier.py
+index de04fda..67ec41b 100755
+--- a/Code/autopkglib/PkgCopier.py
++++ b/Code/autopkglib/PkgCopier.py
+@@ -73,7 +73,7 @@ class PkgCopier(Copier):
+                 # Straight copy from file system.
+                 source_pkg = self.env["source_pkg"]
+                 # Process the path for globs
+-                matches = glob.glob(source_pkg)
++                matches = self.glob_ci(source_pkg)
+             if len(matches) == 0:
+                 raise ProcessorError(
+                     f"Error processing path '{source_pkg}' with glob. "
+diff --git a/Code/autopkglib/PkgCreator.py b/Code/autopkglib/PkgCreator.py
+index bb69ad1..b7ce702 100755
+--- a/Code/autopkglib/PkgCreator.py
++++ b/Code/autopkglib/PkgCreator.py
+@@ -110,10 +110,20 @@ class PkgCreator(Processor):
+     def xar_expand(self, source_path) -> None:
+         """Uses xar to expand an archive"""
+         if not is_mac():
+-            raise ProcessorError(
+-                "Package inspection is only supported on macOS. "
+-                "The 'xar' utility is not available on this platform."
+-            )
++            # no xar(1): read PackageInfo straight out of the archive
++            try:
++                from pkgtools import XarArchive
++                from pkgtools.xar import XarError
++
++                with XarArchive(source_path) as xar:
++                    data = xar.read("PackageInfo")
++                with open(
++                    os.path.join(self.env.get("RECIPE_CACHE_DIR"), "PackageInfo"), "wb"
++                ) as f:
++                    f.write(data)
++            except (ImportError, OSError, KeyError, XarError) as err:
++                raise ProcessorError(f"extraction of {source_path} failed: {err}")
++            return
+ 
+         try:
+             xarcmd = [
+@@ -278,10 +288,9 @@ class PkgCreator(Processor):
+     def connect(self) -> None:
+         """Connect to autopkgserver"""
+         if not is_mac():
+-            raise ProcessorError(
+-                "Package creation is only supported on macOS. "
+-                "The 'pkgbuild' utility is not available on this platform."
+-            )
++            # no autopkgserver/pkgbuild: packages are built in-process by pkgtools
++            self.socket = None
++            return
+ 
+         try:
+             self.socket = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+@@ -296,6 +305,18 @@ class PkgCreator(Processor):
+ 
+     def send_request(self, request) -> str:
+         """Send a packaging request to the autopkgserver"""
++        if not is_mac():
++            try:
++                from pkgtools.pkgbuild import PkgBuildError, build_from_request
++            except ImportError:
++                raise ProcessorError(
++                    "Package creation on this platform requires the 'pkgtools' "
++                    "package (autopkg-linux)."
++                )
++            try:
++                return build_from_request(request)
++            except (PkgBuildError, OSError) as err:
++                raise ProcessorError(str(err)) from err
+         self.socket.sendall(plistlib.dumps(request))
+         with self.socket.makefile(mode="r") as fileref:
+             reply = fileref.read()
+@@ -309,6 +330,8 @@ class PkgCreator(Processor):
+ 
+     def disconnect(self) -> None:
+         """Disconnect from the autopkgserver"""
++        if getattr(self, "socket", None) is None:
++            return
+         try:
+             self.socket.close()
+         except OSError as e:
 diff --git a/Code/autopkglib/PkgPayloadUnpacker.py b/Code/autopkglib/PkgPayloadUnpacker.py
 index 138002f..7e5b0c6 100755
 --- a/Code/autopkglib/PkgPayloadUnpacker.py

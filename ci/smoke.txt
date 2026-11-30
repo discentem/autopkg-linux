@@ -1,0 +1,7 @@
+Firefox.download
+Firefox.pkg
+GoogleChromePkg.pkg
+GoogleChrome.pkg
+Spotify.download
+Dropbox.download
+Handbrake.pkg

@@ -1,0 +1,50 @@
+{
+ "Dropbox.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Dropbox.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Firefox.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Firefox.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleChrome.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleChrome.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleChromePkg.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleChromePkg.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Handbrake.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Handbrake.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Spotify.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "VLC.download": {
+  "status": "unsupported",
+  "reason": "generic code signed via extended attributes (com.apple.cs.*)"
+ }
+}

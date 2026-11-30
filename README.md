@@ -69,3 +69,36 @@ root PEM and their tests are gone. Same real recipes pass (Chrome, Google Earth)
 certificate and signer info, truncation, expired/not-yet-valid, requirement misuse, self-signed re-sign, unsigned xar. All rejected
 except a handful of encoding-only bytes listed in FORK-NOTES. Still Python (by design): xar/cpio/pbzx/DMG/HFS+ extraction.
 The pkg RSA signature is now verified too (it is Apple's standard form with the checksum as the digest; upstream's checker double-hashes it).
+
+## DMGs (2026-11-29)
+`pkgtools/dmgcache.py` extracts each DMG once per process, and only the in-image paths recipes ask for (they are learned from
+`parsePathForDMG()` and extended on demand by `path_in_mount()`; processors that use a mount point directly get a full extraction).
+Case-insensitive globbing (`pkgtools/pathutil.py`) stands in for macOS's case-insensitive volumes. LZFSE works through the optional
+`lzfse` wheel (Notion's 491 MB image: 202 MB/s). Rust was not needed for speed. APFS images still fail with a clear message.
+
+## CI
+`.github/workflows/recipes-linux.yml` builds the rcodesign fork, applies `patches/0001-linux-processors.patch` to a pinned autopkg,
+and runs the pinned `autopkg/recipes` on `ubuntu-24.04` (PR/push: smoke subset from `ci/smoke.txt`; nightly/manual: everything, in 4 shards).
+`ci/recipes.py` classifies each recipe as pass / unsupported / network / fail and compares with `ci/expected.json`; only a recipe
+that is expected to pass and no longer does fails the job. The workflow itself has not been run on GitHub (it is validated as YAML and
+its script runs locally); the first run may need small fixes.
+
+## Building packages on Linux (2026-11-29)
+`pkgtools/pkgbuild.py` (+ `bom.py`, `xarwrite.py`) is the stand-in for `autopkgserver` + `pkgbuild` + `pkgutil --flatten`:
+`PkgCreator`, `AppPkgCreator` and `FlatPkgPacker` build unsigned flat component packages in-process (no root: ownership is
+recorded in the archive, never applied). Real recipes that build installers now pass unmodified: `Firefox.pkg`, `GoogleChrome.pkg`,
+`Handbrake.pkg`, `Dropbox.pkg`.
+
+How it was checked, and what was NOT:
+- Rebuilding Chrome's package from its own extracted payload reproduces Apple's BOM exactly (745 paths: types, modes, owners, sizes,
+  link targets and checksums; only the root directory entry differs) and a PackageInfo with the same elements and attributes.
+- BOM checksums are POSIX `cksum`, not zlib CRC-32 (found by comparing with Apple's data; rcodesign's own BOM builder uses zlib CRC
+  and a different variable-name encoding, so it was not trusted). Independent oracle in tests: coreutils `cksum`.
+- Independent readers accept the output: rcodesign's xar reader (TOC checksum verifies) and its BOM reader (`odumpbom`); the payload
+  round-trips byte for byte; an app extracted from our Firefox package still passes `verify-strict`.
+- NOT checked: acceptance by macOS Installer. No Mac was available. `ci/mac_validate.sh` (run by the workflow's `mac-validate` job
+  on macos-14) feeds the Linux-built packages to `pkgutil --expand-full`, `lsbom`, `installer` and `codesign`; it has never run.
+- Unsupported pkgbuild arguments are refused, not ignored (`--filter`, `--install-location`, `--min-os-version`, `--compression` work).
+  Paths with no `chown` entry default to root:wheel. Packages are unsigned (sign with `rcodesign sign` if needed).
+- Still macOS-only: Munki processors, `Installer`, `DmgCreator`, recipes whose custom processors call `/usr/sbin/pkgutil` themselves
+  (Adobe Reader), and apps that carry xattr-signed "generic code" (VLC): `verify-strict` reports that precisely instead of passing it.

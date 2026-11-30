@@ -43,6 +43,17 @@ class T(unittest.TestCase):
         self.assertFalse(strict_verify(FIREFOX, ok.replace("43AQ936H96", "AAAAAAAAAA"), rcodesign=RC).valid)
         self.assertFalse(strict_verify(FIREFOX, "anchor apple", rcodesign=RC).valid)  # unsupported => closed
 
+    ACROBAT = os.path.join(ROOT, "work/apps/dl/AcrobatUpd.pkg")
+
+    @unittest.skipUnless(have_rc and os.path.exists(ACROBAT), "needs fork binary and the Acrobat 10.1.16 updater")
+    def test_old_pkg_without_signed_attributes_and_expired_cert(self):
+        """A 2017 Adobe pkg: CMS signature has no signed attributes (OpenSSL accepts it) and its certificate has
+        expired, so it is only valid via its trusted RFC 3161 timestamp. Both used to be false rejections."""
+        r = strict_verify(self.ACROBAT, rcodesign=RC)
+        self.assertTrue(r.valid, r.reason)
+        self.assertTrue(any("trusted timestamp" in f for f in r.findings), r.findings)
+        self.assertFalse(strict_verify(self.ACROBAT, rcodesign=RC, at="2030-01-01T00:00:00Z").valid)  # explicit time: no fallback
+
     def test_missing_binary_fails_closed(self):
         r = strict_verify(__file__, rcodesign="/nonexistent/rcodesign")
         self.assertFalse(r.valid)

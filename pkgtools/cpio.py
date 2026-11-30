@@ -10,6 +10,13 @@ class CpioError(Exception):
     pass
 
 
+def _touch(path, mtime, link=False):
+    try:
+        os.utime(path, (mtime, mtime), follow_symlinks=not link)
+    except (OSError, NotImplementedError):
+        pass
+
+
 def _read_exact(fh, n):
     b = fh.read(n)
     if len(b) != n:
@@ -38,14 +45,14 @@ def iter_cpio(fh: BinaryIO):
         if magic == b"070707":  # odc
             h = _read_exact(fh, 70)
             # layout after magic: dev6 ino6 mode6 uid6 gid6 nlink6 rdev6 mtime11 namesize6 filesize11
-            ino = int(h[6:12], 8); mode = int(h[12:18], 8); nlink = int(h[30:36], 8)
+            ino = int(h[6:12], 8); mode = int(h[12:18], 8); nlink = int(h[30:36], 8); mtime = int(h[42:53], 8)
             namesize = int(h[53:59], 8); size = int(h[59:70], 8)
             name = _read_exact(fh, namesize)[:-1].decode("utf-8", "surrogateescape")
             pad_data = 0
         elif magic in (b"070701", b"070702"):
             h = _read_exact(fh, 104)
             v = [int(h[i * 8:(i + 1) * 8], 16) for i in range(13)]
-            ino, mode, _u, _g, nlink, _mt, size = v[0], v[1], v[2], v[3], v[4], v[5], v[6]
+            ino, mode, _u, _g, nlink, mtime, size = v[0], v[1], v[2], v[3], v[4], v[5], v[6]
             namesize = v[11]
             name = _read_exact(fh, namesize)[:-1].decode("utf-8", "surrogateescape")
             _skip(fh, (-(110 + namesize)) % 4)
@@ -54,7 +61,7 @@ def iter_cpio(fh: BinaryIO):
             raise CpioError(f"unknown cpio magic {magic!r}")
         if name == "TRAILER!!!":
             return
-        yield name, mode, nlink, ino, size
+        yield name, mode, nlink, ino, size, mtime
         # the consumer has read `size` bytes; skip alignment
         if pad_data:
             _skip(fh, pad_data)
@@ -68,7 +75,7 @@ def extract_cpio(fh: BinaryIO, dest: str) -> int:
     count = 0
     seen = {}  # ino -> path holding data
     dirs = []
-    for name, mode, nlink, ino, size in iter_cpio(fh):
+    for name, mode, nlink, ino, size, mtime in iter_cpio(fh):
         rel = name[2:] if name.startswith("./") else name
         if rel in (".", ""):
             _skip(fh, size)
@@ -83,12 +90,13 @@ def extract_cpio(fh: BinaryIO, dest: str) -> int:
         if fmt == stat.S_IFDIR:
             _skip(fh, size)
             os.makedirs(out, exist_ok=True)
-            dirs.append((out, perm))
+            dirs.append((out, perm, mtime))
         elif fmt == stat.S_IFLNK:
             target = _read_exact(fh, size).decode("utf-8", "surrogateescape")
             if os.path.lexists(out):
                 os.unlink(out)
             os.symlink(target, out)
+            _touch(out, mtime, link=True)
         elif fmt == stat.S_IFREG:
             if os.path.lexists(out):
                 os.unlink(out)
@@ -107,9 +115,11 @@ def extract_cpio(fh: BinaryIO, dest: str) -> int:
                 if nlink > 1:
                     seen[ino] = out
             os.chmod(out, perm & 0o777)  # drop setuid/setgid: not root, not wanted
+            _touch(out, mtime)
         else:
             _skip(fh, size)  # devices, fifos, sockets: ignore
         count += 1
-    for d, perm in reversed(dirs):
+    for d, perm, mtime in reversed(dirs):
         os.chmod(d, (perm & 0o777) | 0o700)  # keep it traversable/removable
+        _touch(d, mtime)
     return count

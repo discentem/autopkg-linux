@@ -7,3 +7,5 @@ Dropbox.download
 Handbrake.pkg
 OmniFocus4.download
 OmniOutliner5.download
+Firefox.munki
+GoogleChromePkg.munki

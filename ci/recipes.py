@@ -14,16 +14,10 @@ Each recipe is classified as one of:
 import argparse, concurrent.futures as cf, glob, json, os, plistlib, re, shutil, subprocess, sys, time
 
 # Processors we know cannot work here (checked statically over the recipe's whole parent chain).
+MAKECATALOGS = "/usr/local/munki/makecatalogs"   # Munki's own Linux build, installed by the workflow
 UNSUPPORTED_PROCESSORS = {
     "Installer": "installs onto the running macOS system",
     "InstallFromDMG": "installs onto the running macOS system",
-    "MunkiImporter": "needs Munki tools and a Munki repo",
-    "MunkiInfoCreator": "needs Munki's makepkginfo",
-    "MunkiInstallsItemsCreator": "needs Munki's makepkginfo",
-    "MunkiPkginfoMerger": "needs Munki tooling",
-    "MunkiCatalogBuilder": "needs Munki tools and a Munki repo",
-    "MunkiSetDefaultCatalog": "needs Munki preferences",
-    "MunkiOptionalReceiptEditor": "needs Munki tooling",
     "DmgCreator": "needs hdiutil create",
 }
 # Error text that means "not supported on this platform" rather than "broken".
@@ -125,9 +119,13 @@ def run_one(name, info, a):
     cache = os.path.join(work, "cache")
     os.makedirs(cache, exist_ok=True)
     prefs = os.path.join(work, "prefs.json")
+    munki_repo = os.path.join(work, "munki_repo")  # empty throwaway repo for the .munki recipes
+    for sub in ("pkgs", "pkgsinfo", "catalogs", "icons", "manifests"):
+        os.makedirs(os.path.join(munki_repo, sub), exist_ok=True)
     with open(prefs, "w") as f:
         json.dump({"RECIPE_SEARCH_DIRS": [os.path.abspath(a.recipes)], "RECIPE_OVERRIDE_DIRS": [],
-                   "CACHE_DIR": os.path.abspath(cache), "FAIL_RECIPES_WITHOUT_TRUST_INFO": False}, f)
+                   "CACHE_DIR": os.path.abspath(cache), "FAIL_RECIPES_WITHOUT_TRUST_INFO": False,
+                   "MUNKI_REPO": os.path.abspath(munki_repo)}, f)
     env = dict(os.environ)
     env.update(PYTHONPATH=os.pathsep.join([os.path.abspath(a.repo), os.path.join(os.path.abspath(a.autopkg), "Code")]),
                AUTOPKG_RCODESIGN=os.path.abspath(a.rcodesign), AUTOPKG_RECIPE_MAP_PATH=os.path.abspath(a.recipe_map),
@@ -150,6 +148,26 @@ def run_one(name, info, a):
         f.write(log[-20000:])
     if a.collect and res["status"] == "pass" and name.endswith(".pkg"):
         for f in glob.glob(os.path.join(cache, "*", "*.pkg")):
+            os.makedirs(os.path.join(a.collect, name), exist_ok=True)
+            shutil.copy2(f, os.path.join(a.collect, name, os.path.basename(f)))
+    if res["status"] == "pass" and name.endswith(".munki") and os.path.exists(MAKECATALOGS):
+        # Munki's own (Linux) makecatalogs must accept what we wrote and list it in the catalog
+        p = subprocess.run([MAKECATALOGS, munki_repo], capture_output=True, text=True)
+        names = set()
+        try:
+            with open(os.path.join(munki_repo, "catalogs", "all"), "rb") as f:
+                names = {i.get("name") for i in plistlib.load(f)}
+        except (OSError, ValueError):
+            pass
+        imported = set()
+        for f in glob.glob(os.path.join(munki_repo, "pkgsinfo", "**", "*.plist"), recursive=True):
+            with open(f, "rb") as fh:
+                imported.add(plistlib.load(fh).get("name"))
+        if p.returncode != 0 or not imported or not imported <= names:
+            res = {"status": "fail", "reason": f"makecatalogs: rc={p.returncode} imported={sorted(imported)} "
+                                               f"catalog={sorted(names)} {p.stderr.strip()[-300:]}", "processor": "makecatalogs"}
+    if a.collect and res["status"] == "pass" and name.endswith(".munki"):
+        for f in glob.glob(os.path.join(munki_repo, "pkgsinfo", "**", "*.plist"), recursive=True):
             os.makedirs(os.path.join(a.collect, name), exist_ok=True)
             shutil.copy2(f, os.path.join(a.collect, name, os.path.basename(f)))
     if not a.keep:

@@ -29,6 +29,7 @@ env:
   RECIPES_SHA: 0f7b61ab061c77710be4140c404910a11f89fc7b
   FORK_RCODESIGN_REPO: discentem/apple-platform-rs
   FORK_RCODESIGN_SHA: 2ed319a6c71898ea503abb6bc87e7ce7edb2b21c
+  MUNKI_TAG: v7.4.2
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:
@@ -92,6 +93,14 @@ jobs:
           pip install $PYTHON_DEPS
           git -C src/autopkg apply "$GITHUB_WORKSPACE/patches/0001-linux-processors.patch"
           openssl version   # not used for verification any more; just for the log
+      - name: Munki's makecatalogs (the Linux build from Munki's release)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "$MUNKI_TAG" --repo munki/munki --pattern makecatalogs_for_linux.zip --dir munki-dl
+          sha256sum munki-dl/makecatalogs_for_linux.zip
+          unzip -o -q munki-dl/makecatalogs_for_linux.zip -d munki-dl/x
+          sudo install -D -m 0755 "$(find munki-dl/x -type f -name makecatalogs | head -1)" /usr/local/munki/makecatalogs
+          /usr/local/munki/makecatalogs --version
       - name: Which recipes
         id: which
         run: |
@@ -151,3 +160,35 @@ jobs:
         with: { pattern: built-pkgs-*, merge-multiple: true, path: built }
       - name: pkgutil --expand-full, lsbom, installer, codesign
         run: sh ci/mac_validate.sh built
+
+  munki-compare:
+    name: pkgtools.makepkginfo vs Munki's own makepkginfo (macOS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Install Munki (release package from github.com/munki/munki)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p munki-dl && gh release download --repo munki/munki --pattern 'munkitools-*.pkg' --dir munki-dl
+          pkgutil --check-signature munki-dl/munkitools-*.pkg | head -5
+          sudo installer -pkg munki-dl/munkitools-*.pkg -target /
+          /usr/local/munki/makepkginfo --version
+      - name: Fetch inputs (downloaded files are only read, never run)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p inputs
+          curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
+          curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
+          gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
+          ls -la inputs
+      - name: Compare
+        run: |
+          python3 ci/munki_compare.py \
+            inputs/Firefox.dmg \
+            inputs/GoogleChrome.pkg \
+            inputs/HandBrake-*.dmg \
+            "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla" \
+            "inputs/GoogleChrome.pkg::--uninstall_method=removepackages,--RestartAction=RequireRestart" \
+            "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"

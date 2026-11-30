@@ -104,3 +104,25 @@ How it was checked, and what was NOT:
   Paths with no `chown` entry default to root:wheel. Packages are unsigned (sign with `rcodesign sign` if needed).
 - Still macOS-only: Munki processors, `Installer`, `DmgCreator`, recipes whose custom processors call `/usr/sbin/pkgutil` themselves
   (Adobe Reader), and apps that carry xattr-signed "generic code" (VLC): `verify-strict` reports that precisely instead of passing it.
+
+## Munki recipes (`.munki`) on Linux
+
+The Munki processors need two external tools. Munki 7 is Swift, but on `main` only `makecatalogs` builds for Linux
+(`Package.swift` excludes `makepkginfo`/`munkiimport`, which call `/usr/sbin/pkgutil` and `/usr/bin/hdiutil`), so:
+
+* **`makepkginfo`: `pkgtools/makepkginfo.py` + `pkgtools/pkginfo.py`** (stdlib Python, ~700 lines), a port of the parts of Munki 7's
+  `pkginfolib.swift`/`pkgutils.swift` that the processors use: flat-package receipts/version/min-OS from `PackageInfo`/`Distribution`,
+  drag-and-drop DMGs (`copy_from_dmg`, `installs` items with version comparison keys, folders of apps), `-f` installs items, the
+  override/script/catalog options. Options it does not implement are rejected, not ignored. It reads DMGs with the same once-per-run
+  cache as the other processors, and `MunkiImporter`/`MunkiInstallsItemsCreator`/`MunkiInfoCreator` call it in-process when
+  `/usr/local/munki/makepkginfo` does not exist.
+* **`makecatalogs`: Munki's own Linux build**, the `makecatalogs_for_linux.zip` asset of Munki's releases, installed at
+  `/usr/local/munki/makecatalogs`. `MakeCatalogs.munki` then runs unmodified. CI runs it on every `.munki` repo it produced and
+  fails if the catalog does not list the imported item.
+* `MunkiPkginfoMerger`, `MunkiOptionalReceiptEditor` and `MunkiCatalogBuilder` were pure Python (or no-ops) and were wrongly listed
+  as unsupported; `MunkiSetDefaultCatalog` has no macOS preferences to read and keeps the pkginfo's catalogs.
+
+Differences from Munki's output: `_metadata` (user, date, `munki_version`, `os_version`) names this tool and Linux; the restart action
+comes from `postinstall-action`/`onConclusion` attributes instead of `installer -query RestartAction`; bundle-style (directory) packages,
+`--installer-choices-xml`, `--installer-environment` and macOS installer apps (`stage_os_installer`) are unsupported.
+`ci/munki_compare.py` (the `munki-compare` job, macOS) installs the real Munki and diffs both tools' pkginfo on the same inputs.

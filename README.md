@@ -96,8 +96,10 @@ How it was checked, and what was NOT:
   and a different variable-name encoding, so it was not trusted). Independent oracle in tests: coreutils `cksum`.
 - Independent readers accept the output: rcodesign's xar reader (TOC checksum verifies) and its BOM reader (`odumpbom`); the payload
   round-trips byte for byte; an app extracted from our Firefox package still passes `verify-strict`.
-- NOT checked: acceptance by macOS Installer. No Mac was available. `ci/mac_validate.sh` (run by the workflow's `mac-validate` job
-  on macos-14) feeds the Linux-built packages to `pkgutil --expand-full`, `lsbom`, `installer` and `codesign`; it has never run.
+- Checked on a real Mac (GitHub `macos-15` runner, `ci/mac_validate.sh`): packages built on Linux for Firefox, Chrome and Handbrake are
+  accepted by `pkgutil --expand-full`, `lsbom` (all paths listed) and `installer`, and `codesign --verify --deep --strict` passes on the
+  installed apps. The first run found two BOM bugs (missing free-block list; Paths tree not ordered by parent/name) that only Apple's
+  parser noticed; both are fixed. Not checked: Gatekeeper/notarization of the package itself (we do not sign built packages).
 - Unsupported pkgbuild arguments are refused, not ignored (`--filter`, `--install-location`, `--min-os-version`, `--compression` work).
   Paths with no `chown` entry default to root:wheel. Packages are unsigned (sign with `rcodesign sign` if needed).
 - Still macOS-only: Munki processors, `Installer`, `DmgCreator`, recipes whose custom processors call `/usr/sbin/pkgutil` themselves

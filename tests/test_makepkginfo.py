@@ -137,8 +137,10 @@ class XarOrder(unittest.TestCase):
                     self.assertEqual(x.names(), want, f"reverse_toc={reverse}")
 
 
-class PopenSelection(unittest.TestCase):
-    """Which makepkginfo runs is chosen explicitly; there is no silent fallback."""
+class CommandSelection(unittest.TestCase):
+    """Which makepkginfo runs is chosen explicitly (AUTOPKG_MAKEPKGINFO); there is no silent fallback."""
+
+    MUNKI = "/usr/local/munki/makepkginfo"
 
     def setUp(self):
         self._saved = os.environ.pop("AUTOPKG_MAKEPKGINFO", None)
@@ -148,31 +150,35 @@ class PopenSelection(unittest.TestCase):
         if self._saved is not None:
             os.environ["AUTOPKG_MAKEPKGINFO"] = self._saved
 
-    def test_missing_munki_is_an_error_that_says_how_to_opt_in(self):
-        with self.assertRaises(OSError) as cm:
-            mk.popen(["/usr/local/munki/definitely-missing", "--version"])
-        self.assertIn("AUTOPKG_MAKEPKGINFO=pkgtools", str(cm.exception))
+    def test_default_is_munkis_tool_unchanged(self):
+        self.assertEqual(mk.command([self.MUNKI, "-f", "/x"]), [self.MUNKI, "-f", "/x"])
 
-    def test_opting_in_runs_pkgtools_and_says_so(self):
+    def test_munki_can_be_requested_explicitly(self):
+        os.environ["AUTOPKG_MAKEPKGINFO"] = "munki"
+        self.assertEqual(mk.command([self.MUNKI, "-f", "/x"]), [self.MUNKI, "-f", "/x"])
+
+    def test_pkgtools_is_an_explicit_opt_in_and_the_command_really_runs(self):
+        import subprocess
         os.environ["AUTOPKG_MAKEPKGINFO"] = "pkgtools"
-        p = mk.popen(["/usr/local/munki/definitely-missing", "--version"])
-        out, err = p.communicate()
-        self.assertEqual(p.returncode, 0)
-        self.assertIn(b"pkgtools-makepkginfo", out)
-        self.assertIn(b"using the pkgtools Python implementation", err)
+        cmd = mk.command([self.MUNKI, "--version"])
+        self.assertEqual(cmd[0], sys.executable)
+        self.assertNotIn(self.MUNKI, cmd)
+        p = subprocess.run(cmd, capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=""))
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("pkgtools-makepkginfo", p.stdout)
+        self.assertIn("using the pkgtools Python implementation", p.stderr)     # it says so
 
-    def test_existing_munki_tool_wins_when_not_opted_in(self):
-        p = mk.popen(["/bin/echo", "ran-the-real-binary"], stdout=-1, stderr=-1)
-        self.assertEqual(p.communicate()[0].strip(), b"ran-the-real-binary")
+    def test_the_selected_command_produces_a_pkginfo(self):
+        import subprocess
+        os.environ["AUTOPKG_MAKEPKGINFO"] = "pkgtools"
+        cmd = mk.command([self.MUNKI, "-f", "/etc/hosts"])
+        p = subprocess.run(cmd, capture_output=True, env=dict(os.environ, PYTHONPATH=""))
+        self.assertEqual(plistlib.loads(p.stdout)["installs"][0]["path"], "/etc/hosts")
 
     def test_unknown_value_is_rejected(self):
         os.environ["AUTOPKG_MAKEPKGINFO"] = "python"
         with self.assertRaises(OSError):
-            mk.popen(["/usr/local/munki/makepkginfo"])
-
-
-if __name__ == "__main__":
-    unittest.main()
+            mk.command([self.MUNKI])
 
 
 class DmgExtractionStaysSelective(unittest.TestCase):

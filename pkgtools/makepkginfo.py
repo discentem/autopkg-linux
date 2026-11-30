@@ -279,6 +279,9 @@ def run(argv: List[str], stdout=None, stderr=None) -> int:
 
 
 def main():
+    if os.environ.get("AUTOPKG_MAKEPKGINFO", "").strip().lower() == "pkgtools":
+        print("makepkginfo: using the pkgtools Python implementation (AUTOPKG_MAKEPKGINFO=pkgtools), not Munki's tool",
+              file=sys.stderr)
     sys.exit(run(sys.argv[1:]))
 
 
@@ -286,41 +289,28 @@ if __name__ == "__main__":
     main()
 
 
-# ---- drop-in for subprocess.Popen(["/usr/local/munki/makepkginfo", ...]) used by autopkg's Munki processors ----
-class _InProcessResult:
-    """The slice of subprocess.Popen the Munki processors use: communicate() and returncode."""
-
-    def __init__(self, returncode, out, err):
-        self.returncode = returncode
-        self._streams = (out, err)
-
-    def communicate(self):
-        return self._streams
+# ---- how autopkg's Munki processors choose between Munki's makepkginfo and this one ----
+_BOOT = ("import sys; sys.path[:0] = [{root!r}]; "
+         "from pkgtools.makepkginfo import main; main()")
 
 
-def popen(args, **kwargs):
-    """Like subprocess.Popen(args, ...) where args[0] is Munki's makepkginfo.
+def command(args):
+    """The command line to run for `args`, as autopkg's Munki processors build it ([<munki's makepkginfo>, ...]).
 
     Which implementation runs is an explicit choice, never a silent substitution:
 
-    * AUTOPKG_MAKEPKGINFO unset (or "munki"): run args[0], Munki's own tool. If it is not installed this raises
-      OSError(ENOENT) saying so and how to opt in to the pure-Python implementation.
-    * AUTOPKG_MAKEPKGINFO=pkgtools: run this module's implementation in the current process (which also shares the
-      per-run disk image cache), and say so on stderr.
-    """
+    * AUTOPKG_MAKEPKGINFO unset (or "munki"): `args` unchanged, so Munki's own tool runs, and a missing tool is an
+      ordinary "no such file" error.
+    * AUTOPKG_MAKEPKGINFO=pkgtools: this module's implementation, run with the current Python (it says so on stderr).
+    * anything else: OSError(EINVAL).
+
+    The processors pass the result to subprocess.Popen themselves, so tests that mock Popen keep working."""
     import errno
-    import io
-    import subprocess
 
     choice = os.environ.get("AUTOPKG_MAKEPKGINFO", "").strip().lower()
-    if choice not in ("", "munki", "pkgtools"):
+    if choice in ("", "munki"):
+        return list(args)
+    if choice != "pkgtools":
         raise OSError(errno.EINVAL, f"AUTOPKG_MAKEPKGINFO must be 'munki' or 'pkgtools', not {choice!r}")
-    if choice == "pkgtools":
-        out, err = io.BytesIO(), io.StringIO()
-        err.write("makepkginfo: using the pkgtools Python implementation (AUTOPKG_MAKEPKGINFO=pkgtools), not Munki's tool\n")
-        rc = run(list(args[1:]), out, err)
-        return _InProcessResult(rc, out.getvalue(), err.getvalue().encode())
-    if not os.path.exists(args[0]):
-        raise OSError(errno.ENOENT, f"{args[0]} not found. Install Munki 7 (its Linux build), or set "
-                                    "AUTOPKG_MAKEPKGINFO=pkgtools to use the pure-Python implementation in pkgtools")
-    return subprocess.Popen(args, **kwargs)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [sys.executable, "-c", _BOOT.format(root=root)] + list(args[1:])

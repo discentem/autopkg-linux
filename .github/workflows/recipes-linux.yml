@@ -211,6 +211,42 @@ jobs:
             "inputs/GoogleChrome.pkg::--uninstall_method=removepackages,--RestartAction=RequireRestart" \
             "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"
 
+  autopkg-tests:
+    name: AutoPkg's own tests with the patch (${{ matrix.os }}, ${{ matrix.pkgtools }} pkgtools)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        # upstream AutoPkg has no pkgtools, so the suite must pass without it as well as with it
+        pkgtools: [without, with]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.AUTOPKG_REPO }}", ref: "${{ env.AUTOPKG_SHA }}", path: src/autopkg }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Apply the patch and install AutoPkg's test requirements
+        run: |
+          git -C src/autopkg apply "$GITHUB_WORKSPACE/patches/0001-linux-processors.patch"
+          pip install --requirement src/autopkg/.github/workflows/requirements.txt
+          mkdir -p ~/.config/Autopkg && echo '{}' > ~/.config/Autopkg/config.json
+          echo "${{ github.token }}" > ~/.autopkg_gh_token
+      - name: AutoPkg's test runner (Scripts/run_tests.py)
+        working-directory: src/autopkg
+        env:
+          PYTHONPATH: ${{ matrix.pkgtools == 'with' && github.workspace || '' }}
+        run: |
+          python -c "import importlib.util as u; print('pkgtools importable:', u.find_spec('pkgtools') is not None)"
+          python Scripts/run_tests.py
+      - name: AutoPkg's formatters on the files the patch touches (black, isort)
+        if: matrix.os == 'ubuntu-24.04' && matrix.pkgtools == 'without'
+        working-directory: src/autopkg
+        run: |
+          FILES=$(git diff HEAD --name-only | grep '\.py$'; git ls-files --others --exclude-standard | grep '\.py$')
+          black --check $FILES
+          isort --check-only $FILES
+
   munki-swift-linux:
     name: Swift makepkginfo (discentem/munki) on Linux
     runs-on: ubuntu-24.04

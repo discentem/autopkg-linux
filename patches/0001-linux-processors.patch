@@ -560,3 +560,24 @@ index 138002f..7e5b0c6 100755
          # set an error string when ditto or aa fail
          ditto_error = ""
          try:
+diff --git a/Code/autopkglib/Unarchiver.py b/Code/autopkglib/Unarchiver.py
+index 9264c86..3afecac 100755
+--- a/Code/autopkglib/Unarchiver.py
++++ b/Code/autopkglib/Unarchiver.py
+@@ -154,6 +154,16 @@ class Unarchiver(Processor):
+         try:
+             # Validate archive members for security before extraction
+             self._validate_archive_members(archive, destination_path)
++            if fmt == "zip":
++                # zipfile.extractall turns symlinks into small files and drops Unix permissions, which destroys
++                # macOS app bundles; pkgtools extracts like unzip/ditto do (and refuses to write through symlinks)
++                try:
++                    from pkgtools.zipextract import extract_zip
++                except ImportError:
++                    extract_zip = None
++                if extract_zip is not None:
++                    extract_zip(archive_path, destination_path)
++                    return
+             archive.extractall(path=destination_path)  # nosec B202
+         except Exception as ex:
+             raise ProcessorError(

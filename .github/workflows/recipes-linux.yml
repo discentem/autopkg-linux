@@ -28,9 +28,9 @@ env:
   RECIPES_REPO: autopkg/recipes
   RECIPES_SHA: 0f7b61ab061c77710be4140c404910a11f89fc7b
   FORK_RCODESIGN_REPO: discentem/apple-platform-rs
-  FORK_RCODESIGN_SHA: 2ed319a6c71898ea503abb6bc87e7ce7edb2b21c
+  FORK_RCODESIGN_SHA: 691f4524fd431a9588cf2d39a8dab2b42a758f4b
   MUNKI_TAG: v7.4.2
-  MUNKI_FORK_REF: 5678de4beea62f7faef2a2d826e474b6fbb76571   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
+  MUNKI_FORK_REF: 5e537d862b12818b67a19cbc3a08b3673a64bc32   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:

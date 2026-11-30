@@ -67,4 +67,5 @@ pkg verification moved from Python+OpenSSL into the fork (`verify_pkg.rs`, share
 root PEM and their tests are gone. Same real recipes pass (Chrome, Google Earth) with the Rust path. Pkg tamper suite
 (`negative_pkg_tests.py`, 10 tests on Google Earth's pkg): flipped TOC checksum / TOC / payload, ~490 bit flips across the signing
 certificate and signer info, truncation, expired/not-yet-valid, requirement misuse, self-signed re-sign, unsigned xar. All rejected
-except a handful of encoding-only bytes listed in FORK-NOTES. Still Python: xar/cpio/pbzx/DMG/HFS+ extraction.
+except a handful of encoding-only bytes listed in FORK-NOTES. Still Python (by design): xar/cpio/pbzx/DMG/HFS+ extraction.
+The pkg RSA signature is now verified too (it is Apple's standard form with the checksum as the digest; upstream's checker double-hashes it).

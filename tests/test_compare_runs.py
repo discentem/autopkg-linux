@@ -57,6 +57,13 @@ class CompareRuns(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("INCONCLUSIVE    R", out)
 
+    def test_a_network_failure_on_either_side_is_inconclusive_in_both_directions(self):
+        for a, b in (({"status": "network"}, ok()), (ok(), {"status": "network"})):
+            code, out = self.run_compare(({"R": a, "S": ok()}, {}), ({"R": b, "S": ok()}, {}))
+            self.assertEqual(code, 0, out)
+            self.assertIn("INCONCLUSIVE    R", out)
+            self.assertNotIn("TOO-PERMISSIVE", out)
+
     def test_both_failing_is_reported_but_not_a_failure(self):
         code, out = self.run_compare(({"R": {"status": "fail"}, "S": ok()}, {}), ({"R": {"status": "fail"}, "S": ok()}, {}))
         self.assertEqual(code, 0)

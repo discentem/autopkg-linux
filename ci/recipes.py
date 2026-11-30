@@ -158,7 +158,9 @@ def run_one(name, info, a):
         # what this run downloaded, for ci/compare_runs.py: the same recipe on another OS must have started from the
         # same files, or comparing what it made from them means nothing
         res["downloads"] = {os.path.basename(f): sha256_file(f)
-                            for f in sorted(glob.glob(os.path.join(cache, "*", "downloads", "*"))) if os.path.isfile(f)}
+                            for f in sorted(glob.glob(os.path.join(cache, "*", "downloads", "*")))
+                            # *.info.json is AutoPkg's own bookkeeping (ETag, timestamps), different on every run
+                            if os.path.isfile(f) and not f.endswith(".info.json")}
     os.makedirs(os.path.join(a.work, "logs"), exist_ok=True)
     with open(os.path.join(a.work, "logs", name + ".log"), "w") as f:
         f.write(log[-20000:])

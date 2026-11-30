@@ -10,7 +10,8 @@ Per recipe:
   DIFFERS       both passed from the same downloads but the pkginfo differs                      -> failure
   TOO-PERMISSIVE  B passed where A failed: a verification or check that A enforces was skipped    -> failure
   MISSING       A passed where B did not: a gap on B (listed, and a failure for this recipe set)   -> failure
-  INCONCLUSIVE  they downloaded different files (the vendor published a new version between runs)  -> not a failure
+  INCONCLUSIVE  a download failed on either side, or they downloaded different files (the vendor published a new
+                version between the runs)                                                                -> not a failure
 `_metadata` (creator, date, tool versions) is ignored.
 """
 import argparse, json, os, plistlib, sys
@@ -49,7 +50,10 @@ def main():
             bad += 1
             continue
         sa, sb = a["status"], b["status"]
-        if sa != "pass" and sb == "pass":
+        if "network" in (sa, sb):
+            # a download problem on either side (rate limit, vendor outage): no verdict to compare
+            rows.append(("INCONCLUSIVE", name, [f"{o.label_a}: {sa}; {o.label_b}: {sb} (network)"]))
+        elif sa != "pass" and sb == "pass":
             rows.append(("TOO-PERMISSIVE", name, [f"{o.label_a}: {sa} ({a.get('reason', '')[:120]}); {o.label_b}: pass"]))
             bad += 1
         elif sa == "pass" and sb != "pass":

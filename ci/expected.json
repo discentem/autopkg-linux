@@ -1,5 +1,133 @@
 {
+ "Adium.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-ug29zwin/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
+ },
+ "Adium.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "Adium.munki": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-cj4yk61_/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
+ },
+ "Adium.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-ra7d19pa/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
+ },
+ "AdobeAIR.download": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/AdobeAIR.download/cache/com.github.autopkg.download.AdobeAIR/downloads/AdobeAIR.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF dmg (raw HFS/ISO ima"
+ },
+ "AdobeAIR.pkg": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/AdobeAIR.pkg/cache/com.github.autopkg.pkg.AdobeAIR/downloads/AdobeAIR.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF dmg (raw HFS/ISO images are no"
+ },
+ "AdobeAcrobatProXUpdate.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "AdobeAcrobatProXUpdate.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "AdobeAir.munki": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/AdobeAir.munki/cache/com.github.autopkg.munki.AdobeAIR/downloads/AdobeAIR.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF dmg (raw HFS/ISO images ar"
+ },
+ "AdobeFlashPlayer.download": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/AdobeFlashPlayer.download/cache/com.github.autopkg.download.FlashPlayer/downloads/AdobeFlashPlayer.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF d"
+ },
+ "AdobeFlashPlayer.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "AdobeFlashPlayer.munki": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/AdobeFlashPlayer.munki/cache/com.github.autopkg.munki.FlashPlayerNoRepackage/downloads/AdobeFlashPlayer.dmg failed: no UDIF trailer ('koly'); not a compressed/U"
+ },
+ "AdobeFlashPlayer.pkg": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/AdobeFlashPlayer.pkg/cache/com.github.autopkg.pkg.FlashPlayerExtractPackage/downloads/AdobeFlashPlayer.dmg failed: no UDIF trailer ('koly'); not a compressed/UD"
+ },
+ "AdobeFlashPlayerExtractPackage.munki": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "AdobeReader.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "AdobeReader.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "AdobeReader.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "AdobeReader.pkg": {
+  "status": "unsupported",
+  "reason": "[Errno 2] No such file or directory: '/usr/sbin/pkgutil'"
+ },
+ "AutoPkg-Release.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "AutoPkg-Release.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "AutoPkg1GitMaster.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "AutoPkgGitMaster.nupkg": {
+  "status": "fail",
+  "reason": "chocoexe_path not found at: /home/runner/work/autopkg-linux/autopkg-linux/C:\\ProgramData\\chocolatey\\bin\\choco.exe"
+ },
+ "AutoPkgGitMaster.pkg": {
+  "status": "fail",
+  "reason": "[Errno 2] No such file or directory: '/usr/local/autopkg/python'"
+ },
+ "AutoPkgGitMasterNoPython.pkg": {
+  "status": "fail",
+  "reason": "Error processing path '/home/runner/work/_temp/work/AutoPkgGitMasterNoPython.pkg/cache/com.github.autopkg.AutoPkgGitMasterNoPython/source/autopkg-autopkg-e9e52c0/Code/FoundationPlist' with glob."
+ },
+ "BBEdit.download": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/BBEdit.download/cache/com.github.autopkg.download.bbedit/downloads/BBEdit.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "BBEdit.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "BBEdit.munki": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/BBEdit.munki/cache/com.github.autopkg.munki.bbedit/downloads/BBEdit.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "BBEdit.pkg": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/BBEdit.pkg/cache/com.github.autopkg.pkg.BBEdit/downloads/BBEdit.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "Cyberduck.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Cyberduck.download/cache/com.github.autopkg.download.Cyberduck/Cyberduck/Cyberduck.app/Contents/Frameworks/JavaNativeFoundation."
+ },
+ "Cyberduck.munki": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "Cyberduck.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Cyberduck.pkg/cache/com.github.autopkg.pkg.Cyberduck/Cyberduck/Cyberduck.app/Contents/Frameworks/JavaNativeFoundation.framework:"
+ },
  "Dropbox.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Dropbox.munki": {
   "status": "pass",
   "reason": ""
  },
@@ -7,15 +135,75 @@
   "status": "pass",
   "reason": ""
  },
+ "Evernote.download": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/Evernote.download/cache/com.github.autopkg.download.Evernote/downloads/Evernote.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "Evernote.munki": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/Evernote.munki/cache/com.github.autopkg.munki.Evernote/downloads/Evernote.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "Evernote.pkg": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/Evernote.pkg/cache/com.github.autopkg.pkg.Evernote/downloads/Evernote.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "Facter.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Facter.munki": {
+  "status": "pass",
+  "reason": ""
+ },
  "Firefox.download": {
   "status": "pass",
   "reason": ""
+ },
+ "Firefox.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "Firefox.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Firefox.nupkg": {
+  "status": "fail",
+  "reason": "No signtool_path configured. Set signtool_path to the path to signtool.exe."
  },
  "Firefox.pkg": {
   "status": "pass",
   "reason": ""
  },
+ "FirefoxSignedPkg.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "FirefoxSignedPkg.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "FirefoxSignedPkg.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "FirefoxSignedPkg.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "FirefoxWindows.download": {
+  "status": "fail",
+  "reason": "No signtool_path configured. Set signtool_path to the path to signtool.exe."
+ },
  "GoogleChrome.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleChrome.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "GoogleChrome.munki": {
   "status": "pass",
   "reason": ""
  },
@@ -27,7 +215,23 @@
   "status": "pass",
   "reason": ""
  },
+ "GoogleChromePkg.munki": {
+  "status": "pass",
+  "reason": ""
+ },
  "GoogleChromePkg.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleEarth.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleEarth.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "GoogleEarth.pkg": {
   "status": "pass",
   "reason": ""
  },
@@ -35,7 +239,219 @@
   "status": "pass",
   "reason": ""
  },
+ "Handbrake.munki": {
+  "status": "pass",
+  "reason": ""
+ },
  "Handbrake.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Hiera.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Hiera.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSAutoUpdate.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSAutoUpdate.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSAutoUpdate.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSCompanyPortal.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSDefenderATP.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSDefenderATP.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSEdge.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSEdge.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSEdge.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSExcel2016.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSExcel2016.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSExcel2016.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSExcel2019.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSExcel2019.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSExcel2019.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOfficeMacProduct.download": {
+  "status": "fail",
+  "reason": "'MicrosoftOfficeMacProduct'"
+ },
+ "MSOneNote2016.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOneNote2016.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSOneNote2016.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOneNote2019.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOneNote2019.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSOneNote2019.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOutlook2016.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOutlook2016.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSOutlook2016.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOutlook2019.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSOutlook2019.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSOutlook2019.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSPowerPoint2016.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSPowerPoint2016.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSPowerPoint2016.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSPowerPoint2019.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSPowerPoint2019.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSPowerPoint2019.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSRemoteDesktop.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSRemoteDesktop.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSRemoteDesktop.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSTeams.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSTeams.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSTeams.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSTeams2.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSTeams2.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSTeams2.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSWord2016.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSWord2016.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSWord2016.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSWord2019.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MSWord2019.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "MSWord2019.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "MakeCatalogs.munki": {
   "status": "pass",
   "reason": ""
  },
@@ -43,7 +459,71 @@
   "status": "pass",
   "reason": ""
  },
+ "OmniDiskSweeper.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "OmniDiskSweeper.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniDiskSweeper.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus2.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus2.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "OmniFocus2.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus2.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus3.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus3.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "OmniFocus3.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus3.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
  "OmniFocus4.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniFocus4.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "OmniFocus4.munki": {
   "status": "pass",
   "reason": ""
  },
@@ -51,11 +531,107 @@
   "status": "pass",
   "reason": ""
  },
+ "OmniGraffle.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraffle.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraffle.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraffle6.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-j9t65fl_/OmniGraffle.app/Contents/PlugIns/NibImport.plugin/Contents/MacOS/NibImport: CMS error: invalid year month day hour minute second va"
+ },
+ "OmniGraffle6.munki": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-rvei5zbr/OmniGraffle.app/Contents/PlugIns/NibImport.plugin/Contents/MacOS/NibImport: CMS error: invalid year month day hour minute second va"
+ },
+ "OmniGraffle6.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-6bl79y16/OmniGraffle.app/Contents/PlugIns/NibImport.plugin/Contents/MacOS/NibImport: CMS error: invalid year month day hour minute second va"
+ },
  "OmniGraffle7.download": {
   "status": "pass",
   "reason": ""
  },
+ "OmniGraffle7.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraffle7.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGrafflePro.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGrafflePro.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGrafflePro.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraphSketcher.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraphSketcher.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGraphSketcher.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniGroupProduct.download": {
+  "status": "fail",
+  "reason": "Error parsing XML from appcast feed."
+ },
+ "OmniGroupProduct.munki": {
+  "status": "fail",
+  "reason": "Error parsing XML from appcast feed."
+ },
+ "OmniGroupProduct.pkg": {
+  "status": "fail",
+  "reason": "Error parsing XML from appcast feed."
+ },
+ "OmniOutliner.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutliner.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutliner.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutliner4.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-27zi4xvq/OmniOutliner.app: requirement not evaluated: expected '[', found Some(Sym('=')). Note that all verifications can be disabled by set"
+ },
+ "OmniOutliner4.munki": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-2o3xy7e4/OmniOutliner.app: requirement not evaluated: expected '[', found Some(Sym('=')). Note that all verifications can be disabled by set"
+ },
+ "OmniOutliner4.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-112hydbq/OmniOutliner.app: requirement not evaluated: expected '[', found Some(Sym('=')). Note that all verifications can be disabled by set"
+ },
  "OmniOutliner5.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutliner5.munki": {
   "status": "pass",
   "reason": ""
  },
@@ -63,7 +639,115 @@
   "status": "pass",
   "reason": ""
  },
+ "OmniOutlinerPro.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutlinerPro.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniOutlinerPro.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniPlan.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniPlan.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniPlan.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniPlan3.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniPlan3.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "OmniPlan3.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Praat.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Praat.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Praat.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
  "Puppet-Agent.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Puppet-Agent.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Puppet.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Puppet.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "RelocatablePython.build": {
+  "status": "fail",
+  "reason": "Error in com.github.autopkg.build.relocatablepython: Processor: com.github.autopkg.AutoPkgGitMaster/GenerateRelocatablePython: Error: [Errno 2] No such file or directory: '/usr/local/autopkg/python'"
+ },
+ "RelocatablePython.dmg": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "SampleSharedProcessor": {
+  "status": "pass",
+  "reason": ""
+ },
+ "SassafrasK2Client.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed. Note that all verification can be disabled by setting the variable DISABLE_CODE_SIGNATURE_VERIFICATION to a non-empty value."
+ },
+ "SassafrasK2Client.munki": {
+  "status": "fail",
+  "reason": "Code signature verification failed. Note that all verification can be disabled by setting the variable DISABLE_CODE_SIGNATURE_VERIFICATION to a non-empty value."
+ },
+ "Skype.download": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/Skype.download/cache/com.github.autopkg.download.Skype/downloads/Skype.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF dmg (raw HFS/ISO images are n"
+ },
+ "Skype.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "Skype.munki": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/Skype.munki/cache/com.github.autopkg.munki.Skype/downloads/Skype.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF dmg (raw HFS/ISO images are not han"
+ },
+ "Skype.pkg": {
+  "status": "network",
+  "reason": "extracting /home/runner/work/_temp/work/Skype.pkg/cache/com.github.autopkg.pkg.Skype/downloads/Skype.dmg failed: no UDIF trailer ('koly'); not a compressed/UDIF dmg (raw HFS/ISO images are not handled"
+ },
+ "SkypeForBusiness.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "SkypeForBusiness.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "SkypeForBusiness.munki": {
   "status": "pass",
   "reason": ""
  },
@@ -71,8 +755,160 @@
   "status": "pass",
   "reason": ""
  },
+ "Spotify.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "TextMate2.download": {
+  "status": "fail",
+  "reason": "invalid header"
+ },
+ "TextMate2.install": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "TextMate2.munki": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "TheUnarchiver.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/TheUnarchiver.download/cache/com.github.autopkg.download.TheUnarchiver/TheUnarchiver/The Unarchiver.app/Contents/Frameworks/Anal"
+ },
+ "TheUnarchiver.munki": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "TheUnarchiver.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/TheUnarchiver.pkg/cache/com.github.autopkg.pkg.TheUnarchiver/TheUnarchiver/The Unarchiver.app/Contents/Frameworks/Analytics.fram"
+ },
+ "Thunderbird.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Thunderbird.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Thunderbird.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "ThunderbirdSignedPkg.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "ThunderbirdSignedPkg.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "ThunderbirdSignedPkg.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "ThunderbirdSignedPkg.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Transmit.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit.download/cache/com.github.autopkg.download.transmit/Transmit/Transmit.app/Contents/Frameworks/FTPKit.framework: no Info"
+ },
+ "Transmit.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "Transmit.munki": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "Transmit.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit.pkg/cache/com.github.autopkg.pkg.transmit/Transmit/Transmit.app/Contents/Frameworks/FTPKit.framework: no Info.plist; no"
+ },
+ "Transmit5.download": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit5.download/cache/com.github.autopkg.download.transmit5/Transmit5/Transmit.app/Contents/Frameworks/FTPKit.framework: no I"
+ },
+ "Transmit5.install": {
+  "status": "unsupported",
+  "reason": "Installer: installs onto the running macOS system"
+ },
+ "Transmit5.munki": {
+  "status": "unsupported",
+  "reason": "DmgCreator: needs hdiutil create"
+ },
+ "Transmit5.pkg": {
+  "status": "fail",
+  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit5.pkg/cache/com.github.autopkg.pkg.transmit5/Transmit5/Transmit.app/Contents/Frameworks/FTPKit.framework: no Info.plist;"
+ },
  "VLC.download": {
   "status": "unsupported",
-  "reason": "generic code signed via extended attributes (com.apple.cs.*)"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-mlpvpesz/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
+ },
+ "VLC.install": {
+  "status": "unsupported",
+  "reason": "InstallFromDMG: installs onto the running macOS system"
+ },
+ "VLC.munki": {
+  "status": "unsupported",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-502g16_p/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
+ },
+ "VLC.pkg": {
+  "status": "unsupported",
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-kf3llifn/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
+ },
+ "XLD.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "XLD.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "XLD.pkg": {
+  "status": "pass",
+  "reason": ""
+ },
+ "XQuartz.download": {
+  "status": "pass",
+  "reason": ""
+ },
+ "XQuartz.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "Yojimbo.download": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/Yojimbo.download/cache/com.github.autopkg.download.yojimbo/downloads/Yojimbo.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "Yojimbo.install": {
+  "status": "unsupported",
+  "reason": "parent recipe com.github.autopkg.download.Yojimbo is not in this repository"
+ },
+ "Yojimbo.munki": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/Yojimbo.munki/cache/com.github.autopkg.munki.yojimbo/downloads/Yojimbo.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "Yojimbo.pkg": {
+  "status": "unsupported",
+  "reason": "extracting /home/runner/work/_temp/work/Yojimbo.pkg/cache/com.github.autopkg.pkg.Yojimbo/downloads/Yojimbo.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
+ },
+ "munkitools.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "munkitools6-signed.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "munkitools6.munki": {
+  "status": "pass",
+  "reason": ""
+ },
+ "munkitools7.munki": {
+  "status": "pass",
+  "reason": ""
  }
 }

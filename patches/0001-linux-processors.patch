@@ -126,7 +126,7 @@ index 6bf4dbe..41aa6b7 100755
                  raise ProcessorError(
                      f"Error processing path '{source_path}' with glob. "
 diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
-index d3d0a34..0d811d1 100755
+index d3d0a34..7b61a10 100755
 --- a/Code/autopkglib/DmgMounter.py
 +++ b/Code/autopkglib/DmgMounter.py
 @@ -37,6 +37,7 @@ class DmgMounter(Processor):
@@ -146,7 +146,7 @@ index d3d0a34..0d811d1 100755
                      return dmg_path, dmg, dmg_source_path
          # no disk image in path
          return pathname, "", ""
-@@ -69,6 +72,16 @@ class DmgMounter(Processor):
+@@ -69,6 +72,18 @@ class DmgMounter(Processor):
              raise ProcessorError(
                  f"DMG path '{dmg_source_path}' resolves outside the mounted image."
              )
@@ -154,16 +154,18 @@ index d3d0a34..0d811d1 100755
 +            try:
 +                from pkgtools.dmgcache import CACHE
 +                from pkgtools.udif import DmgError
-+
++            except ImportError as err:
++                raise ProcessorError(
++                    "Disk image support on this platform requires the 'pkgtools' package (autopkg-linux)."
++                ) from err
++            try:
 +                CACHE.ensure(mount_point, validation_path)
-+            except ImportError:
-+                pass
 +            except (DmgError, OSError, ValueError) as err:
 +                raise ProcessorError(f"extracting '{dmg_source_path}' failed: {err}")
          return mounted_path
  
      def validate_paths_in_mount(self, mount_point, paths):
-@@ -79,10 +92,21 @@ class DmgMounter(Processor):
+@@ -79,10 +94,24 @@ class DmgMounter(Processor):
                      f"DMG path '{path}' resolves outside the mounted image."
                  )
  
@@ -174,8 +176,11 @@ index d3d0a34..0d811d1 100755
 +            return glob.glob(pattern, recursive=recursive)
 +        try:
 +            from pkgtools.pathutil import glob_ci
-+        except ImportError:
-+            return glob.glob(pattern, recursive=recursive)
++        except ImportError as err:
++            # a case-sensitive glob would quietly miss files that a macOS volume finds, so do not substitute one
++            raise ProcessorError(
++                "Case-insensitive path matching on this platform requires the 'pkgtools' package (autopkg-linux)."
++            ) from err
 +        return glob_ci(pattern, recursive=recursive)
 +
      def glob_paths_in_mount(self, mount_point, dmg_source_path, recursive=False):
@@ -186,7 +191,7 @@ index d3d0a34..0d811d1 100755
          self.validate_paths_in_mount(mount_point, matches)
          return mounted_path, matches
  
-@@ -150,13 +174,35 @@ class DmgMounter(Processor):
+@@ -150,13 +179,35 @@ class DmgMounter(Processor):
  
          return has_sla
  
@@ -226,7 +231,7 @@ index d3d0a34..0d811d1 100755
  
          # Make sure we don't try to mount something twice.
          if pathname in self.mounts:
-@@ -213,16 +259,17 @@ class DmgMounter(Processor):
+@@ -213,16 +264,17 @@ class DmgMounter(Processor):
  
      def unmount(self, pathname) -> None:
          """Unmount previously mounted image."""

@@ -210,35 +210,55 @@ jobs:
             "inputs/GoogleChrome.pkg::--uninstall_method=removepackages,--RestartAction=RequireRestart" \
             "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"
 
-  munki-swift:
-    name: Swift makepkginfo (discentem/munki) on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-    runs-on: ${{ matrix.os }}
+  munki-swift-linux:
+    name: Swift makepkginfo (discentem/munki) on Linux
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3   # the image Munki's own Linux workflow builds in
+    steps:
+      - name: Tools for the comparison script
+        run: apt-get update -qq && apt-get install -y -qq python3 gh curl ca-certificates libxml2 >/dev/null
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: discentem/munki, ref: "${{ env.MUNKI_FORK_REF }}", path: munki-fork }
+      - name: Build makepkginfo from the fork
+        working-directory: munki-fork/code/cli/munki
+        run: |
+          swift --version
+          MUNKI_TOOL=makepkginfo swift build -c release
+          echo "SWIFT_MAKEPKGINFO=$PWD/.build/release/makepkginfo" >> "$GITHUB_ENV"
+      - name: Fetch inputs (only read, never run)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p inputs
+          curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
+          gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir inputs
+      - name: "Swift port vs pkgtools (pkgtools is checked against Munki 7 on macOS in the munki-compare job)"
+        env:
+          MUNKI_MAKEPKGINFO: ${{ env.SWIFT_MAKEPKGINFO }}
+          REAL_LABEL: swift-linux
+          MINE_LABEL: pkgtools
+        run: |
+          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg \
+            "inputs/GoogleChrome.pkg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla,--uninstall_method=removepackages" \
+            "::-f,/etc/hosts,-f,/usr/bin,-f,/no/such/file"
+
+  munki-swift-macos:
+    name: Swift makepkginfo (discentem/munki) on macOS
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - uses: actions/checkout@v4
         with: { repository: discentem/munki, ref: "${{ env.MUNKI_FORK_REF }}", path: munki-fork }
-      - name: Build makepkginfo from the fork (Linux, in the same swift container Munki's own Linux workflow uses)
-        if: runner.os == 'Linux'
-        run: |
-          docker run --rm -v "$PWD/munki-fork:/src" -w /src/code/cli/munki -e MUNKI_TOOL=makepkginfo \
-            swift:6.3.3 swift build -c release --static-swift-stdlib
-          echo "SWIFT_MAKEPKGINFO=$PWD/munki-fork/code/cli/munki/.build/release/makepkginfo" >> "$GITHUB_ENV"
-      - name: Build makepkginfo from the fork (macOS, with Munki's Xcode project like upstream does)
-        if: runner.os == 'macOS'
+      - name: Build makepkginfo from the fork (with Munki's Xcode project, like upstream)
         working-directory: munki-fork/code/cli/munki
         run: |
           xcodebuild -version
           xcodebuild -project munki.xcodeproj -target makepkginfo -configuration Release \
             CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$PWD/build" build 2>&1 | tail -25
           echo "SWIFT_MAKEPKGINFO=$PWD/build/makepkginfo" >> "$GITHUB_ENV"
-      - name: "Munki 7 release (macOS, the reference tool)"
-        if: runner.os == 'macOS'
+      - name: "Munki 7 release (the reference tool)"
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p munki-dl && gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir munki-dl
@@ -249,22 +269,9 @@ jobs:
           mkdir -p inputs
           curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
           gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir inputs
-          if [ "$RUNNER_OS" = macOS ]; then
-            curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
-            gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
-          fi
-      - name: "Linux: Swift port vs pkgtools (pkgtools is checked against Munki 7 on macOS in the munki-compare job)"
-        if: runner.os == 'Linux'
-        env:
-          MUNKI_MAKEPKGINFO: ${{ env.SWIFT_MAKEPKGINFO }}
-          REAL_LABEL: swift-linux
-          MINE_LABEL: pkgtools
-        run: |
-          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg \
-            "inputs/GoogleChrome.pkg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla,--uninstall_method=removepackages" \
-            "::-f,/etc/hosts,-f,/usr/bin,-f,/no/such/file"
-      - name: "macOS: Swift port (this branch) vs Munki 7 release"
-        if: runner.os == 'macOS'
+          curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
+          gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
+      - name: "Swift port (this branch) vs Munki 7 release"
         env:
           MINE_CMD: ${{ env.SWIFT_MAKEPKGINFO }}
           REAL_LABEL: munki-7-release

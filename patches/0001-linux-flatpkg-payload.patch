@@ -1,8 +1,8 @@
 diff --git a/Code/autopkglib/FlatPkgUnpacker.py b/Code/autopkglib/FlatPkgUnpacker.py
-index 189c802..40b148f 100755
+index 189c802..99bedb3 100755
 --- a/Code/autopkglib/FlatPkgUnpacker.py
 +++ b/Code/autopkglib/FlatPkgUnpacker.py
-@@ -76,10 +76,28 @@ class FlatPkgUnpacker(DmgMounter):
+@@ -76,10 +76,30 @@ class FlatPkgUnpacker(DmgMounter):
      def unpack_flat_pkg(self) -> None:
          """Unpacks a flat package using either xar or pkgutil"""
          if not is_mac():
@@ -25,7 +25,9 @@ index 189c802..40b148f 100755
 +                    self.source_path,
 +                    self.env["destination_path"],
 +                    skip_payload=bool(self.env.get("skip_payload")),
-+                    purge=bool(self.env.get("purge_destination")),
++                    # pkgutil --expand always replaces its destination
++                    purge=bool(self.env.get("purge_destination"))
++                    or not self.env.get("skip_payload"),
 +                )
 +            except (OSError, XarError, PayloadError, ValueError) as err:
 +                raise ProcessorError(

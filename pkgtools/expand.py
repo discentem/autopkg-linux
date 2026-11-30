@@ -10,12 +10,14 @@ _EXPANDED = ("Payload", "Scripts")
 
 
 def expand_flat_pkg(pkg: str, dest: str, skip_payload: bool = False,
-                    purge: bool = False) -> None:
+                    purge: bool = False, full: bool = False) -> None:
     """Expand `pkg` into `dest`.
 
-    skip_payload=True mimics `xar -x --exclude Payload` (raw, other files kept).
-    Otherwise mimics `pkgutil --expand`: inside each component package dir,
-    `Payload` and `Scripts` archives become directories of the same name.
+    Default mimics `pkgutil --expand` (as the real recipes assume: they run PkgPayloadUnpacker on Payload afterwards):
+    plain xar extraction, Payload/Scripts stay as archive *files*, which the
+    recipe then unpacks with PkgPayloadUnpacker. skip_payload=True mimics
+    `xar -x --exclude Payload`. full=True mimics `pkgutil --expand-full`,
+    turning Payload/Scripts into directories.
     pkgutil requires a nonexistent destination; we are laxer but refuse a
     non-empty one unless purge=True.
     """
@@ -35,7 +37,7 @@ def expand_flat_pkg(pkg: str, dest: str, skip_payload: bool = False,
             x.extract(dest, exclude=lambda p: p.rsplit("/", 1)[-1] == "Payload")
             return
         x.extract(dest)
-    if skip_payload:
+    if not full:
         return
     for root, dirs, files in os.walk(dest):
         for name in files:

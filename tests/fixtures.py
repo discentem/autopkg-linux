@@ -40,7 +40,7 @@ def pbzx(raw, chunk=64, compress=True):
         piece = raw[i:i + chunk]
         if compress:
             c = lzma.compress(piece, format=lzma.FORMAT_XZ)
-            out.write(struct.pack(">QQ", 1 << 24, len(c)) + c)
+            out.write(struct.pack(">QQ", len(piece), len(c)) + c)
         else:
             out.write(struct.pack(">QQ", len(piece), len(piece)) + piece)
     return out.getvalue()

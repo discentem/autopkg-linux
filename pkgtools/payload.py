@@ -16,8 +16,10 @@ class PayloadError(Exception):
 
 
 class _PbzxReader(io.RawIOBase):
-    """Stream-decode pbzx: 'pbzx', u64 flags, then chunks of (u64 flags, u64 length)
-    where flags bit 24 set means the chunk is xz, else stored raw."""
+    """Stream-decode pbzx: 'pbzx', u64 chunk-size, then chunks of
+    (u64 uncompressed_size, u64 compressed_length) + data. A chunk is stored raw
+    when the two sizes are equal, otherwise xz. (Verified against a real Chrome
+    pkg: the first-cut rule of "bit 24 means xz" was wrong.)"""
 
     def __init__(self, fh: BinaryIO):
         if fh.read(4) != b"pbzx":
@@ -43,9 +45,9 @@ class _PbzxReader(io.RawIOBase):
             return
         if len(hdr) != 16:
             raise PayloadError("truncated pbzx chunk header")
-        flags, length = struct.unpack(">QQ", hdr)
+        usize, length = struct.unpack(">QQ", hdr)
         data = self._read(length)
-        if flags & (1 << 24):
+        if data[:6] == b"\xfd7zXZ\x00":
             try:
                 data = lzma.decompress(data)
             except lzma.LZMAError as e:

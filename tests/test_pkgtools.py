@@ -87,6 +87,8 @@ class T(unittest.TestCase):
                                  "Scripts": gzip.compress(F.newc([("./postinstall", stat.S_IFREG | 0o755, b"#!/bin/sh\n")]))}})
         p = self.w("x.pkg", pkg); dest = os.path.join(self.d, "exp")
         expand_flat_pkg(p, dest)
+        self.assertTrue(os.path.isfile(os.path.join(dest, "App.pkg/Payload")))  # plain --expand
+        expand_flat_pkg(p, dest, purge=True, full=True)
         self.assertTrue(os.path.isfile(os.path.join(dest, "App.pkg/Payload/Applications/Foo.app/run")))
         self.assertTrue(os.path.isfile(os.path.join(dest, "App.pkg/Scripts/postinstall")))
         self.assertTrue(os.path.isfile(os.path.join(dest, "App.pkg/Bom")))

@@ -30,7 +30,8 @@ env:
   FORK_RCODESIGN_REPO: discentem/apple-platform-rs
   FORK_RCODESIGN_SHA: 691f4524fd431a9588cf2d39a8dab2b42a758f4b
   MUNKI_TAG: v7.4.2
-  MUNKI_FORK_REF: 5e537d862b12818b67a19cbc3a08b3673a64bc32   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
+  MUNKI_SWIFT_RECIPES: ^(Firefox|GoogleChrome|GoogleChromePkg|Handbrake|Spotify|Dropbox|Thunderbird|OmniFocus4)\.munki$
+  MUNKI_FORK_REF: 366983751da792ba4954aa5e1dfc6e3aa605b742   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:
@@ -224,23 +225,99 @@ jobs:
         working-directory: munki-fork/code/cli/munki
         run: |
           swift --version
-          MUNKI_TOOL=makepkginfo swift build -c release
-          echo "SWIFT_MAKEPKGINFO=$PWD/.build/release/makepkginfo" >> "$GITHUB_ENV"
+          # $ORIGIN/lib: the Swift runtime libraries travel next to the binary, so it runs on a plain Ubuntu host
+          MUNKI_TOOL=makepkginfo swift build -c release -Xlinker -rpath -Xlinker '$ORIGIN/lib'
+          BIN="$PWD/.build/release/makepkginfo"
+          mkdir -p "$GITHUB_WORKSPACE/munki-bundle/lib"
+          cp "$BIN" "$GITHUB_WORKSPACE/munki-bundle/makepkginfo"
+          ldd "$BIN" | awk '/=> \/usr\/lib\/swift/ {print $3}' | sort -u | xargs -I{} cp {} "$GITHUB_WORKSPACE/munki-bundle/lib/"
+          ls "$GITHUB_WORKSPACE/munki-bundle/lib" | head -20
+          echo "SWIFT_MAKEPKGINFO=$GITHUB_WORKSPACE/munki-bundle/makepkginfo" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: munki-makepkginfo-linux
+          path: munki-bundle
+          retention-days: 1
       - name: Fetch inputs (only read, never run)
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p inputs
           curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
           gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir inputs
+          curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
+          gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
       - name: "Swift port vs pkgtools (pkgtools is checked against Munki 7 on macOS in the munki-compare job)"
         env:
           MUNKI_MAKEPKGINFO: ${{ env.SWIFT_MAKEPKGINFO }}
           REAL_LABEL: swift-linux
           MINE_LABEL: pkgtools
         run: |
-          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg \
+          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg inputs/Firefox.dmg inputs/HandBrake-*.dmg \
             "inputs/GoogleChrome.pkg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla,--uninstall_method=removepackages" \
+            "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--unattended_install,--arch=arm64" \
             "::-f,/etc/hosts,-f,/usr/bin,-f,/no/such/file"
+
+  recipes-munki-swift:
+    name: .munki recipes with the Swift makepkginfo vs pkgtools
+    needs: [rcodesign, munki-swift-linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.AUTOPKG_REPO }}", ref: "${{ env.AUTOPKG_SHA }}", path: src/autopkg }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.RECIPES_REPO }}", ref: "${{ env.RECIPES_SHA }}", path: src/recipes }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: rcodesign, path: bin }
+      - uses: actions/download-artifact@v4
+        with: { name: munki-makepkginfo-linux, path: munki-bundle }
+      - name: Prepare
+        run: |
+          chmod +x bin/rcodesign
+          pip install $PYTHON_DEPS
+          git -C src/autopkg apply "$GITHUB_WORKSPACE/patches/0001-linux-processors.patch"
+      - name: Install the Swift makepkginfo where AutoPkg looks for Munki's
+        run: |
+          sudo install -d /usr/local/munki
+          sudo cp -r munki-bundle/. /usr/local/munki/
+          sudo chmod +x /usr/local/munki/makepkginfo
+          /usr/local/munki/makepkginfo --version
+          ldd /usr/local/munki/makepkginfo | grep -i "not found" && exit 1 || echo "all libraries resolve"
+      - name: Munki's makecatalogs (the Linux build from Munki's release)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "$MUNKI_TAG" --repo munki/munki --pattern makecatalogs_for_linux.zip --dir munki-dl
+          unzip -o -q munki-dl/makecatalogs_for_linux.zip -d munki-dl/x
+          sudo install -D -m 0755 "$(find munki-dl/x -type f -name makecatalogs | head -1)" /usr/local/munki/makecatalogs
+      - name: Run the recipes with the pkgtools makepkginfo (explicit opt-in)
+        env: { AUTOPKG_MAKEPKGINFO: pkgtools }
+        run: |
+          python ci/recipes.py run --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
+            --work "$RUNNER_TEMP/work-py" --out results-py.json --only '${{ env.MUNKI_SWIFT_RECIPES }}' \
+            --jobs 3 --timeout 900 --collect "$RUNNER_TEMP/pkginfo-py"
+      - name: Run the same recipes with the Swift makepkginfo (Munki's own tool, no opt-in needed)
+        env: { AUTOPKG_MAKEPKGINFO: munki }
+        run: |
+          python ci/recipes.py run --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
+            --work "$RUNNER_TEMP/work-swift" --out results-swift.json --only '${{ env.MUNKI_SWIFT_RECIPES }}' \
+            --jobs 3 --timeout 900 --collect "$RUNNER_TEMP/pkginfo-swift"
+      - name: The pkginfo each produced must be identical
+        run: |
+          python ci/compare_pkginfo_dirs.py "$RUNNER_TEMP/pkginfo-py" "$RUNNER_TEMP/pkginfo-swift" \
+            --label-a pkgtools --label-b swift
+      - name: Both runs passed
+        run: |
+          python - <<'PY'
+          import json
+          for f in ("results-py.json", "results-swift.json"):
+              d = json.load(open(f)); d = d.get("results", d)
+              bad = {k: v["status"] for k, v in d.items() if v["status"] != "pass"}
+              print(f, len(d), "recipes;", "all passed" if not bad else f"NOT passing: {bad}")
+              assert d and not bad
+          PY
 
   munki-swift-macos:
     name: Swift makepkginfo (discentem/munki) on macOS

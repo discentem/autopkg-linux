@@ -11,6 +11,10 @@ import struct
 import zlib
 from collections import OrderedDict
 
+from . import _parallel
+
+_CACHE_CHUNKS = 24
+
 SECTOR = 512
 
 
@@ -37,61 +41,102 @@ class Partition:
         self._starts = [c[0] for c in chunks]
         self._cache = OrderedDict()
 
+    def _raw_chunk(self, idx):
+        """The stored bytes of a chunk (file I/O, so only ever called from one thread)."""
+        start, count, typ, off, length = self._chunks[idx]
+        fh = self.dmg._fh
+        fh.seek(self._data_offset + off)
+        raw = fh.read(length)
+        if len(raw) != length:
+            raise DmgError("truncated DMG data")
+        return raw
+
+    @staticmethod
+    def _decode(typ, raw, want):
+        """Turn stored bytes into the chunk's contents. Pure, so independent chunks can run on several threads
+        (zlib, bz2 and lzma release the interpreter lock while they work)."""
+        if typ == CT_RAW:
+            data = raw
+        elif typ == CT_ZLIB:
+            try:
+                data = zlib.decompress(raw)
+            except zlib.error as e:
+                raise DmgError(f"corrupt zlib chunk: {e}")
+        elif typ == CT_BZ2:
+            try:
+                data = bz2.decompress(raw)
+            except (OSError, ValueError) as e:
+                raise DmgError(f"corrupt bzip2 chunk: {e}")
+        elif typ == CT_LZMA:
+            try:
+                data = lzma.decompress(raw)
+            except lzma.LZMAError as e:
+                raise DmgError(f"corrupt lzma chunk: {e}")
+        elif typ == CT_LZFSE:
+            try:
+                import lzfse
+            except ImportError:
+                raise DmgError("this DMG uses LZFSE compression; install the 'lzfse' Python package (pip install lzfse)")
+            try:
+                data = lzfse.decompress(raw)
+            except lzfse.error as e:
+                raise DmgError(f"corrupt LZFSE chunk: {e}")
+        elif typ == CT_ADC:
+            raise DmgError("this DMG uses ADC compression (UDCO), which is not supported")
+        else:
+            raise DmgError(f"unknown DMG chunk type {typ:#x}")
+        if len(data) != want:
+            raise DmgError("decompressed chunk has wrong size")
+        return data
+
+    def _remember(self, idx, data):
+        self._cache[idx] = data
+        self._cache.move_to_end(idx)
+        while len(self._cache) > _CACHE_CHUNKS:
+            self._cache.popitem(last=False)
+
     def _chunk_bytes(self, idx):
         if idx in self._cache:
             self._cache.move_to_end(idx)
             return self._cache[idx]
         start, count, typ, off, length = self._chunks[idx]
         want = count * SECTOR
-        if typ in (CT_ZERO, CT_IGNORE):
-            data = bytes(want)
-        else:
-            fh = self.dmg._fh
-            fh.seek(self._data_offset + off)
-            raw = fh.read(length)
-            if len(raw) != length:
-                raise DmgError("truncated DMG data")
-            if typ == CT_RAW:
-                data = raw
-            elif typ == CT_ZLIB:
-                try:
-                    data = zlib.decompress(raw)
-                except zlib.error as e:
-                    raise DmgError(f"corrupt zlib chunk: {e}")
-            elif typ == CT_BZ2:
-                try:
-                    data = bz2.decompress(raw)
-                except (OSError, ValueError) as e:
-                    raise DmgError(f"corrupt bzip2 chunk: {e}")
-            elif typ == CT_LZMA:
-                try:
-                    data = lzma.decompress(raw)
-                except lzma.LZMAError as e:
-                    raise DmgError(f"corrupt lzma chunk: {e}")
-            elif typ == CT_LZFSE:
-                try:
-                    import lzfse
-                except ImportError:
-                    raise DmgError("this DMG uses LZFSE compression; install the 'lzfse' Python package (pip install lzfse)")
-                try:
-                    data = lzfse.decompress(raw)
-                except lzfse.error as e:
-                    raise DmgError(f"corrupt LZFSE chunk: {e}")
-            elif typ == CT_ADC:
-                raise DmgError("this DMG uses ADC compression (UDCO), which is not supported")
-            else:
-                raise DmgError(f"unknown DMG chunk type {typ:#x}")
-            if len(data) != want:
-                raise DmgError("decompressed chunk has wrong size")
-        self._cache[idx] = data
-        if len(self._cache) > 24:
-            self._cache.popitem(last=False)
+        data = bytes(want) if typ in (CT_ZERO, CT_IGNORE) else self._decode(typ, self._raw_chunk(idx), want)
+        self._remember(idx, data)
         return data
+
+    def prefetch(self, offset: int, chunks: int = 10):
+        """Start decoding the chunks from byte `offset` onwards ahead of time (a hint; never an error)."""
+        if offset < 0 or offset >= self.size:
+            return
+        first = max(0, bisect.bisect_right(self._starts, offset // SECTOR) - 1)
+        try:
+            self._prefetch(range(first, min(first + chunks, len(self._chunks))))
+        except DmgError:
+            pass          # a corrupt chunk is reported when the data is actually read
+
+    def _prefetch(self, indices):
+        """Decode several uncached chunks at once. Raw bytes are read here, one after another; the decoding runs on
+        the shared pool. Results are stored in the cache for `_chunk_bytes` to find."""
+        pool = _parallel.pool()
+        todo = [i for i in dict.fromkeys(indices)
+                if i not in self._cache and self._chunks[i][2] not in (CT_ZERO, CT_IGNORE, CT_RAW)]
+        if pool is None or len(todo) < 2:
+            return
+        todo = todo[:_CACHE_CHUNKS - 2]          # never prefetch more than the cache can hold
+        jobs = [(i, pool.submit(self._decode, self._chunks[i][2], self._raw_chunk(i), self._chunks[i][1] * SECTOR))
+                for i in todo]
+        for i, fut in jobs:
+            self._remember(i, fut.result())
 
     def read(self, offset: int, n: int) -> bytes:
         if offset < 0 or n < 0:
             raise DmgError("bad read")
         end = min(offset + n, self.size)
+        if end - offset > SECTOR * 2048:       # a read spanning several chunks: decode the missing ones together
+            first = max(0, bisect.bisect_right(self._starts, offset // SECTOR) - 1)
+            last = bisect.bisect_right(self._starts, (end - 1) // SECTOR)
+            self._prefetch(range(first, min(last, len(self._chunks))))
         out = []
         pos = offset
         while pos < end:

@@ -40,6 +40,10 @@ class _Fork:
             self._cum.append(t)
             t += c
 
+    def first_block(self) -> int:
+        """Allocation block where the fork's data starts (-1 for an empty fork, which sorts first)."""
+        return self.extents[0][0] if self.extents else -1
+
     def read(self, offset, n):
         bs = self.vol.block_size
         n = max(0, min(n, self.logical - offset))
@@ -220,6 +224,7 @@ class HfsPlusVolume:
         pats = self.compile_patterns(only)
         count = [0]
         dirs = []
+        jobs = []          # files to write: collected first, then written in on-disk order
 
         def walk(folder_id, path, comps, include_all):
             for name, rec in kids.get(folder_id, []):
@@ -257,28 +262,34 @@ class HfsPlusVolume:
                     fid = struct.unpack(">I", src[8:12])[0]
                 if owner_flags & UF_COMPRESSED:
                     raise HfsError(f"{name!r} uses HFS+ transparent compression (decmpfs), not supported")
-                fork = self._data_fork(fid, src[88:168])
-                fmt = stat.S_IFMT(mode_raw)
-                if os.path.lexists(out):
-                    os.unlink(out)
-                if os.path.islink(os.path.dirname(out)):
-                    raise HfsError("refusing to write through symlink")
-                if fmt == stat.S_IFLNK:
-                    os.symlink(fork.read(0, fork.logical).decode("utf-8", "surrogateescape"), out)
-                elif fmt in (stat.S_IFREG, 0):
-                    with open(out, "wb") as fh:
-                        off = 0
-                        while off < fork.logical:
-                            b = fork.read(off, 4 << 20)
-                            fh.write(b); off += len(b)
-                    os.chmod(out, (mode_raw & 0o777) or 0o644)
-                    mtime = struct.unpack(">I", src[16:20])[0] - HFS_EPOCH_DELTA
-                    if mtime > 0:
-                        os.utime(out, (mtime, mtime))
-                self._written.add(out)
-                count[0] += 1
+                jobs.append((out, self._data_fork(fid, src[88:168]), stat.S_IFMT(mode_raw), mode_raw,
+                             struct.unpack(">I", src[16:20])[0] - HFS_EPOCH_DELTA))
 
         walk(ROOT_ID, dest, [], False)
+
+        # Write files in the order their data sits in the image, not in catalog (name) order: a compressed image is
+        # stored in chunks, and jumping around it decodes the same chunk again and again (VLC's: 2.2 times each).
+        # Walking it in order decodes each chunk once, and lets the next chunks be decoded ahead on other threads.
+        jobs.sort(key=lambda j: j[1].first_block())
+        for out, fork, fmt, mode_raw, mtime in jobs:
+            if os.path.lexists(out):
+                os.unlink(out)
+            if os.path.islink(os.path.dirname(out)):
+                raise HfsError("refusing to write through symlink")
+            self.part.prefetch(fork.first_block() * self.block_size)
+            if fmt == stat.S_IFLNK:
+                os.symlink(fork.read(0, fork.logical).decode("utf-8", "surrogateescape"), out)
+            elif fmt in (stat.S_IFREG, 0):
+                with open(out, "wb") as fh:
+                    off = 0
+                    while off < fork.logical:
+                        b = fork.read(off, 16 << 20)   # several chunks per read, decoded in parallel
+                        fh.write(b); off += len(b)
+                os.chmod(out, (mode_raw & 0o777) or 0o644)
+                if mtime > 0:
+                    os.utime(out, (mtime, mtime))
+            self._written.add(out)
+            count[0] += 1
         for d, perm in reversed(dirs):
             os.chmod(d, perm | 0o700)
         return count[0]

@@ -128,3 +128,14 @@ Differences from Munki's output: `_metadata` (user, date, `munki_version`, `os_v
 comes from `postinstall-action`/`onConclusion` attributes instead of `installer -query RestartAction`; bundle-style (directory) packages,
 `--installer-choices-xml`, `--installer-environment` and macOS installer apps (`stage_os_installer`) are unsupported.
 `ci/munki_compare.py` (the `munki-compare` job, macOS) installs the real Munki and diffs both tools' pkginfo on the same inputs.
+
+## Performance (measured)
+
+Most of the time in these tools is decompression, which Python already does in C (`lzma`, `bz2`, `zlib`); a Rust or Swift
+rewrite cannot remove it (expanding Chrome's 266 MB pkg: 28.6 s of 32.4 s was inside the C LZMA decoder). What helped:
+
+* pbzx payload chunks and DMG chunks are independent, and those modules release the interpreter lock, so they are decoded on a
+  thread pool (`pkgtools/_parallel.py`; `PKGTOOLS_THREADS=1` turns it off, the default is min(8, CPUs)). Chrome pkg expand: 34.8 s -> 8.0 s.
+* DMG files are written in the order their data sits in the image, not in catalog order (which decoded VLC's chunks 2.2 times each),
+  with the next chunks decoded ahead. Firefox full extract 10.9 s -> 2.5 s; VLC 30.9 s -> 8.1 s. Output is byte-identical at any thread count (tests).
+* `makepkginfo` read a whole 580 MB app to get one Info.plist (20 s); it now reads the plist (0.9 s).

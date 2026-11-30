@@ -1,3 +1,89 @@
+diff --git a/Code/autopkglib/CodeSignatureVerifier.py b/Code/autopkglib/CodeSignatureVerifier.py
+index 525c820..1ee8577 100755
+--- a/Code/autopkglib/CodeSignatureVerifier.py
++++ b/Code/autopkglib/CodeSignatureVerifier.py
+@@ -211,17 +211,38 @@ class CodeSignatureVerifier(DmgMounter):
+         self.codesign_returncode = proc.returncode
+         return proc.returncode == 0
+ 
++    def check_signature_without_pkgutil(self, path):
++        """Non-macOS: verify a flat package with pkgtools (OpenSSL against a
++        pinned Apple Root CA + rcodesign). Returns (valid, authority names)."""
++        if os.path.splitext(path)[1] != ".pkg":
++            raise ProcessorError(
++                "Only flat .pkg installer signatures can be verified on this "
++                "platform (not .mpkg/.xip)."
++            )
++        try:
++            from pkgtools.pkgsig import check_pkg_signature
++        except ImportError:
++            raise ProcessorError(
++                "Installer package signature verification on this platform "
++                "requires the 'pkgtools' package (autopkg-linux)."
++            )
++        result = check_pkg_signature(path)
++        for note in result.notes:
++            self.output(note)
++        if not result.valid:
++            self.output(f"Signature check failed: {result.reason}")
++            return False, []
++        for index, name in enumerate(result.authority_names, start=1):
++            self.output(f"    {index}. {name}")
++        return True, result.authority_names
++
+     def pkgutil_check_signature(self, path):
+         """
+         Runs 'pkgutil --check-signature <path>'. Returns a tuple with boolean
+         pkgutil exit status and a list of found certificate authority names
+         """
+         if sys.platform != "darwin":
+-            raise ProcessorError(
+-                "Installer package signature verification is only supported "
+-                "on macOS. The 'pkgutil' utility is not available on this "
+-                "platform."
+-            )
++            return self.check_signature_without_pkgutil(path)
+ 
+         process = ["/usr/sbin/pkgutil", "--check-signature", path]
+ 
+@@ -428,13 +449,6 @@ class CodeSignatureVerifier(DmgMounter):
+                 "WARNING: Code signature verification disabled for this recipe run."
+             )
+             return
+-        if sys.platform != "darwin":
+-            raise ProcessorError(
+-                "Code signature verification is only supported on macOS. "
+-                "The 'codesign' and 'pkgutil' utilities are not available "
+-                "on this platform."
+-            )
+-
+         # Validate argument types before doing any work.
+         requirement = self.env.get("requirement")
+         if requirement is not None and not isinstance(requirement, str):
+@@ -487,8 +501,8 @@ class CodeSignatureVerifier(DmgMounter):
+                     f"globbed '{input_path}'."
+                 )
+ 
+-            # Get current Darwin kernel version
+-            darwin_version = os.uname()[2]
++            # Get current Darwin kernel version (non-macOS: pkgtools path, no limit)
++            darwin_version = os.uname()[2] if sys.platform == "darwin" else "99.0.0"
+ 
+             # Get the input file extension and use pkgutil
+             # for .pkg, .mpkg and .xip files.
+@@ -506,6 +520,12 @@ class CodeSignatureVerifier(DmgMounter):
+ 
+             # For everything else, use /usr/bin/codesign.
+             else:
++                if sys.platform != "darwin":
++                    raise ProcessorError(
++                        "Application (.app) code signature verification is not "
++                        "supported on this platform yet: only flat .pkg "
++                        "signatures can be verified without macOS."
++                    )
+                 self.process_code_signature(matched_input_path)
+ 
+         finally:
 diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
 index d3d0a34..86ecd58 100755
 --- a/Code/autopkglib/DmgMounter.py

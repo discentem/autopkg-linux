@@ -73,6 +73,7 @@ class XarArchive:
         if len(toc) != ulen:
             raise XarError("TOC length mismatch")
         self.toc_xml = toc
+        self.toc_compressed = comp
         self.heap_start = hsize + clen
         root = ET.fromstring(toc)
         toc_el = root.find("toc")

@@ -18,14 +18,32 @@ Experiments in running AutoPkg on Linux. See `ANALYSIS.md` for the research and 
 Tests use synthetic archives built in Python. They are NOT yet validated against real
 Apple-produced pkgs or against `pkgutil`'s output; that is the next step.
 
-## Real-recipe results (2026-11-29, recipes from github.com/autopkg/recipes)
+## Status (2026-11-29)
+Works on Linux with the patch in `patches/0001-linux-processors.patch` (apply inside an autopkg checkout):
+`FlatPkgUnpacker`, `PkgPayloadUnpacker`, `DmgMounter` (and so every processor built on it), and
+`CodeSignatureVerifier` for flat `.pkg` files.
+
+- DMG: pure-Python UDIF (raw/zlib/bzip2 chunks) + HFS+ reader. "Mounting" = extracting to a temp dir, deleted on unmount.
+  Not supported (clear errors): APFS volumes, LZFSE/ADC chunks, HFS+ transparent compression, resource forks/xattrs.
+- Pkg signatures (`pkgtools/pkgsig.py`): rcodesign + OpenSSL against a pinned Apple Root CA (see module docstring for
+  the trust model and known gaps: no revocation check, legacy RSA signature ignored, timestamp binding trusted to rcodesign).
+  Authority names come out in the same format as `pkgutil --check-signature`.
+- NOT supported: `.app` signature verification (processor refuses, fail-closed), `.mpkg`/`.xip`, pkg creation
+  (`PkgCreator`, `FlatPkgPacker`), `PkgExtractor`, `Unarchiver`, Munki processors.
+
+Setup: `tools/fetch-rcodesign.sh` (checksum-verified), needs `openssl` on PATH and `pyyaml`.
+
+## Real-recipe results (recipes from github.com/autopkg/recipes, unmodified)
 | Recipe | Result |
 |---|---|
-| `GoogleChromePkg.pkg` | PASS end to end via the real `autopkg run`: downloaded the 279 MB pkg, FlatPkgUnpacker, PkgPayloadUnpacker (pbzx), PlistReader (version 158.0.8127.89), PkgCopier, PathDeleter. ~14 s. |
-| `GoogleEarth.pkg` | Blocked: pkg is inside a DMG (`hdiutil`). |
-| `AdobeReader.pkg` | Blocked: DMG (`hdiutil`). |
-| any recipe with `CodeSignatureVerifier` | Blocked: the processor refuses off-macOS. For the Chrome run I used a *test-only copy* of the download recipe with the verifier removed (`work/testrecipes`, git-ignored). That means the pkg's signature was NOT checked. |
+| `GoogleChromePkg.pkg` | PASS end to end incl. signature verification (authority chain matched the recipe's pinned names), version 158.0.8127.89 |
+| `GoogleEarth.pkg` | PASS end to end: DMG extracted, pkg signature verified, expanded, version 7.3.7.1327 |
+| `AdobeReader.pkg` | DMG + download pass; fails in its custom `AdobeReaderRepackager`, which calls `pkgutil --flatten` (needs pkg creation) |
 
-Bugs the real pkg exposed that the synthetic tests missed (my fixtures encoded my own wrong assumptions):
-1. pbzx chunk header is (uncompressed_size, compressed_length), not a flag bit. Fixed.
-2. `pkgutil --expand` leaves Payload/Scripts as files and wipes the destination; I had expanded them to directories. Fixed (`full=True` gives `--expand-full` behaviour).
+Negative checks: wrong `expected_authority_names` and missing names are rejected; tampered TOC checksum, TOC, signature
+bytes, a wrong root, and an unsigned pkg are rejected by `tests/test_pkgsig.py`.
+
+Bugs that real data exposed and my synthetic fixtures had hidden:
+1. pbzx chunk header is (uncompressed_size, compressed_length), not a flag bit.
+2. `pkgutil --expand` leaves Payload/Scripts as files and wipes its destination (`full=True` gives `--expand-full`).
+3. OpenSSL rejects Apple's critical custom certificate extensions unless `-ignore_critical` is used.

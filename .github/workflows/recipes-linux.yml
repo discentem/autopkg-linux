@@ -144,7 +144,7 @@ jobs:
     name: Packages built on Linux accepted by Apple's tools (macOS)
     needs: [recipes]
     if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

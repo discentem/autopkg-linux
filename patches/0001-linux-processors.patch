@@ -877,7 +877,7 @@ index 43e635e..32bac31 100644
  if __name__ == "__main__":
      unittest.main()
 diff --git a/Code/tests/test_dmgmounter.py b/Code/tests/test_dmgmounter.py
-index d182c5e..5368442 100644
+index d182c5e..c9691c5 100644
 --- a/Code/tests/test_dmgmounter.py
 +++ b/Code/tests/test_dmgmounter.py
 @@ -18,8 +18,9 @@ import os
@@ -891,7 +891,7 @@ index d182c5e..5368442 100644
  
  from autopkglib import ProcessorError
  from autopkglib.DmgMounter import DmgMounter
-@@ -119,5 +120,98 @@ class TestDmgMounterPathConfinement(unittest.TestCase):
+@@ -119,5 +120,102 @@ class TestDmgMounterPathConfinement(unittest.TestCase):
          self.assertIs(ctx.exception, unmount_error)
  
  
@@ -921,7 +921,11 @@ index d182c5e..5368442 100644
 +    def test_glob_ci_off_macos_finds_a_name_that_differs_in_case(self, _):
 +        wanted = self._touch("Test.app", "Contents", "Info.plist")
 +        pattern = os.path.join(self.tmpdir, "test.APP", "contents", "*.plist")
-+        self.assertEqual(self.processor.glob_ci(pattern), [wanted])
++        found = self.processor.glob_ci(pattern)
++        # On a case-insensitive filesystem (macOS) the plain glob already
++        # matches and returns the path as written, so compare ignoring case.
++        self.assertEqual([p.lower() for p in found], [wanted.lower()])
++        self.assertTrue(os.path.samefile(found[0], wanted))
 +
 +    @patch("autopkglib.DmgMounter.is_mac", return_value=False)
 +    def test_glob_ci_exact_case_wins_and_is_not_widened(self, _):

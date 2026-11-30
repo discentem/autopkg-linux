@@ -4,7 +4,7 @@
 # NOT run by the author (no Mac was available); treat a first failure here as information, not necessarily a bug.
 set -u
 fail=0
-for pkg in $(find "$1" -name '*.pkg'); do
+for pkg in $(find "$1" -type f -name '*.pkg'); do
   echo "=== $pkg"
   out=$(mktemp -d)
   # 1. Apple's own flat-package reader parses xar + Bom + Payload and writes the tree out

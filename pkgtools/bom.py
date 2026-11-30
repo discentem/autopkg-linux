@@ -182,7 +182,11 @@ def build_bom(entries: Iterable[BomEntry], arch_sizes=(0, 0, 0)) -> bytes:
     for b in blocks:
         index.append((off, len(b))); body += b; off += len(b)
     bi_off = BLOCK_OFF + len(body) + (64 - len(body) % 64)
+    index[0] = (0, 0)   # block 0 is the null block
     idx_blob = struct.pack(">I", len(index)) + b"".join(struct.pack(">II", o, l) for o, l in index)
+    # Apple's index ends with a free-block list: a count, (offset, length) pairs for unused gaps, and spare slots.
+    # Our layout has no gaps worth listing, so the count is 0; omitting the list makes Apple's parser overrun.
+    idx_blob += struct.pack(">I", 0) + b"\0" * 16
     out = bytearray(b"BOMStore" + struct.pack(">IIIIII", 1, len(blocks), bi_off, len(idx_blob), VARS_OFF, len(vars_blob)))
     out += b"\0" * (VARS_OFF - len(out)) + vars_blob
     out += b"\0" * (BLOCK_OFF - len(out)) + body

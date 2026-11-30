@@ -1,7 +1,7 @@
 {
  "Adium.download": {
   "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-ug29zwin/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-rsrk5wc3/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
  },
  "Adium.install": {
   "status": "unsupported",
@@ -9,11 +9,11 @@
  },
  "Adium.munki": {
   "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-cj4yk61_/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-s6p47mwk/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
  },
  "Adium.pkg": {
   "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-ra7d19pa/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-o01od05c/Adium.app/Contents/Frameworks/AIUtilities.framework/Versions/A/AIUtilities: Info.plist exists but is not bound by the signature. No"
  },
  "AdobeAIR.download": {
   "status": "network",
@@ -112,16 +112,16 @@
   "reason": "extracting /home/runner/work/_temp/work/BBEdit.pkg/cache/com.github.autopkg.pkg.BBEdit/downloads/BBEdit.dmg failed: this DMG contains an APFS volume; APFS is not supported yet"
  },
  "Cyberduck.download": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Cyberduck.download/cache/com.github.autopkg.download.Cyberduck/Cyberduck/Cyberduck.app/Contents/Frameworks/JavaNativeFoundation."
+  "status": "pass",
+  "reason": ""
  },
  "Cyberduck.munki": {
   "status": "unsupported",
   "reason": "DmgCreator: needs hdiutil create"
  },
  "Cyberduck.pkg": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Cyberduck.pkg/cache/com.github.autopkg.pkg.Cyberduck/Cyberduck/Cyberduck.app/Contents/Frameworks/JavaNativeFoundation.framework:"
+  "status": "pass",
+  "reason": ""
  },
  "Dropbox.download": {
   "status": "pass",
@@ -236,8 +236,8 @@
   "reason": ""
  },
  "Handbrake.download": {
-  "status": "pass",
-  "reason": ""
+  "status": "network",
+  "reason": "Unexpected GitHub API status code 403."
  },
  "Handbrake.munki": {
   "status": "pass",
@@ -544,16 +544,16 @@
   "reason": ""
  },
  "OmniGraffle6.download": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-j9t65fl_/OmniGraffle.app/Contents/PlugIns/NibImport.plugin/Contents/MacOS/NibImport: CMS error: invalid year month day hour minute second va"
+  "status": "pass",
+  "reason": ""
  },
  "OmniGraffle6.munki": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-rvei5zbr/OmniGraffle.app/Contents/PlugIns/NibImport.plugin/Contents/MacOS/NibImport: CMS error: invalid year month day hour minute second va"
+  "status": "pass",
+  "reason": ""
  },
  "OmniGraffle6.pkg": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-6bl79y16/OmniGraffle.app/Contents/PlugIns/NibImport.plugin/Contents/MacOS/NibImport: CMS error: invalid year month day hour minute second va"
+  "status": "pass",
+  "reason": ""
  },
  "OmniGraffle7.download": {
   "status": "pass",
@@ -616,16 +616,16 @@
   "reason": ""
  },
  "OmniOutliner4.download": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-27zi4xvq/OmniOutliner.app: requirement not evaluated: expected '[', found Some(Sym('=')). Note that all verifications can be disabled by set"
+  "status": "pass",
+  "reason": ""
  },
  "OmniOutliner4.munki": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-2o3xy7e4/OmniOutliner.app: requirement not evaluated: expected '[', found Some(Sym('=')). Note that all verifications can be disabled by set"
+  "status": "pass",
+  "reason": ""
  },
  "OmniOutliner4.pkg": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-112hydbq/OmniOutliner.app: requirement not evaluated: expected '[', found Some(Sym('=')). Note that all verifications can be disabled by set"
+  "status": "pass",
+  "reason": ""
  },
  "OmniOutliner5.download": {
   "status": "pass",
@@ -676,8 +676,8 @@
   "reason": ""
  },
  "Praat.download": {
-  "status": "pass",
-  "reason": ""
+  "status": "network",
+  "reason": "Unexpected GitHub API status code 403."
  },
  "Praat.munki": {
   "status": "pass",
@@ -772,16 +772,16 @@
   "reason": "DmgCreator: needs hdiutil create"
  },
  "TheUnarchiver.download": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/TheUnarchiver.download/cache/com.github.autopkg.download.TheUnarchiver/TheUnarchiver/The Unarchiver.app/Contents/Frameworks/Anal"
+  "status": "pass",
+  "reason": ""
  },
  "TheUnarchiver.munki": {
   "status": "unsupported",
   "reason": "DmgCreator: needs hdiutil create"
  },
  "TheUnarchiver.pkg": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/TheUnarchiver.pkg/cache/com.github.autopkg.pkg.TheUnarchiver/TheUnarchiver/The Unarchiver.app/Contents/Frameworks/Analytics.fram"
+  "status": "pass",
+  "reason": ""
  },
  "Thunderbird.download": {
   "status": "pass",
@@ -812,8 +812,8 @@
   "reason": ""
  },
  "Transmit.download": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit.download/cache/com.github.autopkg.download.transmit/Transmit/Transmit.app/Contents/Frameworks/FTPKit.framework: no Info"
+  "status": "pass",
+  "reason": ""
  },
  "Transmit.install": {
   "status": "unsupported",
@@ -824,12 +824,12 @@
   "reason": "DmgCreator: needs hdiutil create"
  },
  "Transmit.pkg": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit.pkg/cache/com.github.autopkg.pkg.transmit/Transmit/Transmit.app/Contents/Frameworks/FTPKit.framework: no Info.plist; no"
+  "status": "pass",
+  "reason": ""
  },
  "Transmit5.download": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit5.download/cache/com.github.autopkg.download.transmit5/Transmit5/Transmit.app/Contents/Frameworks/FTPKit.framework: no I"
+  "status": "pass",
+  "reason": ""
  },
  "Transmit5.install": {
   "status": "unsupported",
@@ -840,12 +840,12 @@
   "reason": "DmgCreator: needs hdiutil create"
  },
  "Transmit5.pkg": {
-  "status": "fail",
-  "reason": "Code signature verification failed: error: /home/runner/work/_temp/work/Transmit5.pkg/cache/com.github.autopkg.pkg.transmit5/Transmit5/Transmit.app/Contents/Frameworks/FTPKit.framework: no Info.plist;"
+  "status": "pass",
+  "reason": ""
  },
  "VLC.download": {
   "status": "unsupported",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-mlpvpesz/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-mu448ot4/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
  },
  "VLC.install": {
   "status": "unsupported",
@@ -853,11 +853,11 @@
  },
  "VLC.munki": {
   "status": "unsupported",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-502g16_p/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-d82od910/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
  },
  "VLC.pkg": {
   "status": "unsupported",
-  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-kf3llifn/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
+  "reason": "Code signature verification failed: error: /tmp/autopkg-dmg-tfh5ahkm/VLC.app/Contents/MacOS/include/vlc/deprecated.h: sealed as generic code whose signature is stored in extended attributes (com.apple"
  },
  "XLD.download": {
   "status": "pass",
@@ -908,7 +908,7 @@
   "reason": ""
  },
  "munkitools7.munki": {
-  "status": "pass",
-  "reason": ""
+  "status": "network",
+  "reason": "Unexpected GitHub API status code 403."
  }
 }

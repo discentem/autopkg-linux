@@ -1,5 +1,5 @@
 diff --git a/Code/autopkglib/CodeSignatureVerifier.py b/Code/autopkglib/CodeSignatureVerifier.py
-index 525c820..450fbd1 100755
+index 525c820..3ead5a0 100755
 --- a/Code/autopkglib/CodeSignatureVerifier.py
 +++ b/Code/autopkglib/CodeSignatureVerifier.py
 @@ -211,17 +211,38 @@ class CodeSignatureVerifier(DmgMounter):
@@ -7,29 +7,29 @@ index 525c820..450fbd1 100755
          return proc.returncode == 0
  
 +    def check_signature_without_pkgutil(self, path):
-+        """Non-macOS: verify a flat package with pkgtools (OpenSSL against a
-+        pinned Apple Root CA + rcodesign). Returns (valid, authority names)."""
++        """Non-macOS: verify a flat package with `rcodesign verify-strict` (via
++        pkgtools). Returns (valid, authority names) like pkgutil_check_signature."""
 +        if os.path.splitext(path)[1] != ".pkg":
 +            raise ProcessorError(
 +                "Only flat .pkg installer signatures can be verified on this "
 +                "platform (not .mpkg/.xip)."
 +            )
 +        try:
-+            from pkgtools.pkgsig import check_pkg_signature
++            from pkgtools.strictverify import strict_verify
 +        except ImportError:
 +            raise ProcessorError(
 +                "Installer package signature verification on this platform "
 +                "requires the 'pkgtools' package (autopkg-linux)."
 +            )
-+        result = check_pkg_signature(path)
-+        for note in result.notes:
-+            self.output(note)
-+        if not result.valid:
-+            self.output(f"Signature check failed: {result.reason}")
++        result = strict_verify(path)
++        for line in result.findings:
++            self.output(line)
++        if not result.valid or result.kind != "pkg":
++            self.output(f"Signature check failed: {result.reason or 'not an installer package'}")
 +            return False, []
-+        for index, name in enumerate(result.authority_names, start=1):
++        for index, name in enumerate(result.chain, start=1):
 +            self.output(f"    {index}. {name}")
-+        return True, result.authority_names
++        return True, result.chain
 +
      def pkgutil_check_signature(self, path):
          """
@@ -57,13 +57,13 @@ index 525c820..450fbd1 100755
 +                    "'codesign_additional_arguments' cannot be honored on this platform."
 +                )
 +            try:
-+                from pkgtools.appsig import check_app_signature
++                from pkgtools.strictverify import strict_verify
 +            except ImportError:
 +                raise ProcessorError(
 +                    "Application signature verification on this platform requires "
 +                    "the 'pkgtools' package (autopkg-linux)."
 +                )
-+            result = check_app_signature(path, requirement)
++            result = strict_verify(path, requirement)
 +            for line in result.findings:
 +                self.output(line)
 +            if not result.valid:

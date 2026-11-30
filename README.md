@@ -25,16 +25,17 @@ Works on Linux with the patch in `patches/0001-linux-processors.patch` (apply in
 
 - DMG: pure-Python UDIF (raw/zlib/bzip2 chunks) + HFS+ reader. "Mounting" = extracting to a temp dir, deleted on unmount.
   Not supported (clear errors): APFS volumes, LZFSE/ADC chunks, HFS+ transparent compression, resource forks/xattrs.
-- Pkg signatures (`pkgtools/pkgsig.py`): rcodesign + OpenSSL against a pinned Apple Root CA (see module docstring for
-  the trust model and known gaps: no revocation check, legacy RSA signature ignored, timestamp binding trusted to rcodesign).
-  Authority names come out in the same format as `pkgutil --check-signature`.
-- `.app` signature verification: via the `rcodesign verify-bundle` fork in `rcodesign-fork/` (local git repo, branch `verify-bundle`,
-  git-ignored here; see its `FORK-NOTES.md`). `pkgtools/appsig.py` wraps it; `CodeSignatureVerifier` uses it off-macOS.
+- Signature verification (pkgs and apps) is all in Rust: `rcodesign verify-strict` in the fork. `pkgtools/strictverify.py` is a
+  thin wrapper that runs it and parses its JSON; there is no Python or OpenSSL cryptography any more. Authority names come out in
+  the same format as `pkgutil --check-signature`. Trust model and gaps: `rcodesign-fork/FORK-NOTES.md`.
+- `.app` signature verification: via the `rcodesign verify-strict` fork in `rcodesign-fork/` (local git repo, branch `verify-strict`,
+  git-ignored here; see its `FORK-NOTES.md`). `CodeSignatureVerifier` uses it off-macOS for both pkgs and apps.
   Build: `cargo build --release -p apple-codesign`, then `export AUTOPKG_RCODESIGN=<target>/release/rcodesign`.
 - NOT supported: `.mpkg`/`.xip`, pkg creation
   (`PkgCreator`, `FlatPkgPacker`), `PkgExtractor`, `Unarchiver`, Munki processors.
 
-Setup: `tools/fetch-rcodesign.sh` (checksum-verified), needs `openssl` on PATH and `pyyaml`.
+Setup: build the fork (`cargo build --release -p apple-codesign` in `rcodesign-fork/`) and `export AUTOPKG_RCODESIGN=<target>/release/rcodesign`.
+`tools/fetch-rcodesign.sh` fetches *stock* rcodesign 0.29.0, which lacks `verify-strict`; the wrapper detects that and fails closed.
 
 ## Real-recipe results (recipes from github.com/autopkg/recipes, unmodified)
 | Recipe | Result |
@@ -58,5 +59,12 @@ flipped code in main/nested binaries, modified/removed/added files incl. inside 
 swapped nested binary, unsigned junk, symlink swap, corrupted CMS, expired/future time, wrong team/identifier, unsupported
 requirement syntax, self-signed re-sign, ad-hoc) all rejected on Firefox; Chrome and VS Code 20/21 with the 21st also rejected
 (only my expected-message text was too narrow, since fixed). Stock `rcodesign verify` accepts a binary whose CodeDirectory
-identifier was edited; `verify-bundle` rejects it.
+identifier was edited; `verify-strict` rejects it.
 Further real-data bug: DMG reader lacked LZMA chunks (Firefox); added.
+
+## Rust consolidation (2026-11-29)
+pkg verification moved from Python+OpenSSL into the fork (`verify_pkg.rs`, shared `trust.rs`); `pkgsig.py`, `appsig.py`, the bundled
+root PEM and their tests are gone. Same real recipes pass (Chrome, Google Earth) with the Rust path. Pkg tamper suite
+(`negative_pkg_tests.py`, 10 tests on Google Earth's pkg): flipped TOC checksum / TOC / payload, ~490 bit flips across the signing
+certificate and signer info, truncation, expired/not-yet-valid, requirement misuse, self-signed re-sign, unsigned xar. All rejected
+except a handful of encoding-only bytes listed in FORK-NOTES. Still Python: xar/cpio/pbzx/DMG/HFS+ extraction.

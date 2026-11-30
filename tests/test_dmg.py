@@ -10,7 +10,7 @@ def build_udif(chunks_spec):
     body = b""; table = []; sec = 0
     for typ, data in chunks_spec:
         nsec = len(data) // SECTOR
-        if typ == 1: comp = data
+        if typ in (1, 0x80000007): comp = data
         elif typ == 0x80000005: comp = zlib.compress(data)
         elif typ == 0x80000006: comp = bz2.compress(data)
         elif typ == 0: comp = b""
@@ -41,10 +41,7 @@ class T(unittest.TestCase):
                 self.assertEqual(p.read(len(want) - 10, 100), want[-10:])  # clamped at end
 
     def test_lzfse_clear_error(self):
-        blob = build_udif([(1, bytes(SECTOR))])
-        # patch chunk type to LZFSE
-        i = blob.index(b"mish") + 204
-        blob = blob[:i] + struct.pack(">I", 0x80000007) + blob[i + 4:]
+        blob = build_udif([(0x80000007, bytes(SECTOR))])
         with tempfile.NamedTemporaryFile() as f:
             f.write(blob); f.flush()
             with UdifImage(f.name) as img, self.assertRaisesRegex(DmgError, "LZFSE"):

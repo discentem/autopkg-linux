@@ -11,7 +11,7 @@ Each recipe is classified as one of:
     fail         anything else: a real failure to investigate
 `report` exits non-zero only on REGRESSIONS: a recipe expected to pass that no longer does.
 """
-import argparse, concurrent.futures as cf, glob, json, os, plistlib, re, shutil, subprocess, sys, time
+import argparse, concurrent.futures as cf, glob, hashlib, json, os, plistlib, re, shutil, subprocess, sys, time
 
 # Processors we know cannot work here (checked statically over the recipe's whole parent chain).
 MAKECATALOGS = "/usr/local/munki/makecatalogs"   # Munki's own Linux build, installed by the workflow
@@ -115,6 +115,14 @@ def classify(code, output, timed_out):
     return {"status": "fail", "reason": msg1, "processor": proc}
 
 
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def run_one(name, info, a):
     work = os.path.join(a.work, name)
     cache = os.path.join(work, "cache")
@@ -146,6 +154,11 @@ def run_one(name, info, a):
         if res["status"] != "network":
             break  # only retry when the network looked flaky
     res["seconds"] = round(time.time() - t, 1)
+    if res["status"] == "pass":
+        # what this run downloaded, for ci/compare_runs.py: the same recipe on another OS must have started from the
+        # same files, or comparing what it made from them means nothing
+        res["downloads"] = {os.path.basename(f): sha256_file(f)
+                            for f in sorted(glob.glob(os.path.join(cache, "*", "downloads", "*"))) if os.path.isfile(f)}
     os.makedirs(os.path.join(a.work, "logs"), exist_ok=True)
     with open(os.path.join(a.work, "logs", name + ".log"), "w") as f:
         f.write(log[-20000:])

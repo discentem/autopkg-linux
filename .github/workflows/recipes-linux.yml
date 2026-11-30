@@ -30,6 +30,7 @@ env:
   FORK_RCODESIGN_REPO: discentem/apple-platform-rs
   FORK_RCODESIGN_SHA: 691f4524fd431a9588cf2d39a8dab2b42a758f4b
   MUNKI_TAG: v7.4.2
+  CROSS_OS_RECIPES: ^(Firefox|GoogleChrome|GoogleChromePkg|Handbrake|Spotify|Dropbox|Thunderbird|OmniFocus4)\.(munki|download)$
   MUNKI_SWIFT_RECIPES: ^(Firefox|GoogleChrome|GoogleChromePkg|Handbrake|Spotify|Dropbox|Thunderbird|OmniFocus4)\.munki$
   MUNKI_FORK_REF: c653719fd44e6e803753266291d8b6e3522432a3   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
@@ -338,8 +339,11 @@ jobs:
         env: { AUTOPKG_MAKEPKGINFO: munki }
         run: |
           python ci/recipes.py run --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
-            --work "$RUNNER_TEMP/work-swift" --out results-swift.json --only '${{ env.MUNKI_SWIFT_RECIPES }}' \
+            --work "$RUNNER_TEMP/work-swift" --out results-swift.json --only '${{ env.CROSS_OS_RECIPES }}' \
             --jobs 3 --timeout 900 --collect "$RUNNER_TEMP/pkginfo-swift"
+          mkdir -p linux-out && cp results-swift.json linux-out/results.json && cp -r "$RUNNER_TEMP/pkginfo-swift" linux-out/pkginfo
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-recipes, path: linux-out, retention-days: 1 }
       - name: The pkginfo each produced must be identical
         run: |
           python ci/compare_pkginfo_dirs.py "$RUNNER_TEMP/pkginfo-py" "$RUNNER_TEMP/pkginfo-swift" \
@@ -354,6 +358,52 @@ jobs:
               print(f, len(d), "recipes;", "all passed" if not bad else f"NOT passing: {bad}")
               assert d and not bad
           PY
+
+  recipes-macos:
+    name: The same recipes on macOS (stock AutoPkg, real Munki)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.AUTOPKG_REPO }}", ref: "${{ env.AUTOPKG_SHA }}", path: src/autopkg }
+      - uses: actions/checkout@v4
+        with: { repository: "${{ env.RECIPES_REPO }}", ref: "${{ env.RECIPES_SHA }}", path: src/recipes }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: "AutoPkg's requirements (unpatched AutoPkg, the reference)"
+        run: pip install --requirement src/autopkg/.github/workflows/requirements.txt
+      - name: Munki 7 release (the real makepkginfo and makecatalogs)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p munki-dl && gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir munki-dl
+          sudo installer -pkg munki-dl/munkitools-*.pkg -target /
+          /usr/local/munki/makepkginfo --version
+      - name: Run the recipes
+        run: |
+          python ci/recipes.py run --recipes src/recipes --autopkg src/autopkg --rcodesign /usr/bin/true \
+            --work "$RUNNER_TEMP/work-mac" --out results-mac.json --only '${{ env.CROSS_OS_RECIPES }}' \
+            --jobs 3 --timeout 900 --collect "$RUNNER_TEMP/pkginfo-mac"
+          mkdir -p macos-out && cp results-mac.json macos-out/results.json && cp -r "$RUNNER_TEMP/pkginfo-mac" macos-out/pkginfo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: macos-recipes, path: macos-out, retention-days: 1 }
+
+  recipes-cross-os:
+    name: Recipe results, macOS vs Linux
+    needs: [recipes-macos, recipes-munki-swift]
+    if: always() && needs.recipes-macos.result == 'success' && needs.recipes-munki-swift.result == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/download-artifact@v4
+        with: { name: macos-recipes, path: macos }
+      - uses: actions/download-artifact@v4
+        with: { name: linux-recipes, path: linux }
+      - name: Compare (macOS is the reference)
+        run: python ci/compare_runs.py --a macos --b linux --label-a macOS --label-b Linux --summary "$GITHUB_STEP_SUMMARY"
 
   munki-swift-macos:
     name: Swift makepkginfo (discentem/munki) on macOS

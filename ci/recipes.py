@@ -34,6 +34,7 @@ NETWORK_PATTERNS = [
     r"Name or service not known", r"Temporary failure in name resolution", r"SSL", r"urlopen error", r"Download failed",
     r"Can't download", r"HTTPSConnectionPool", r"ConnectionError", r"403 Forbidden", r"429", r"returned HTTP status",
     r"Unable to retrieve", r"couldn't be (downloaded|retrieved)", r"Failed to (fetch|download)",
+    r"GitHub API status code (403|429)",   # unauthenticated GitHub API rate limit
 ]
 
 

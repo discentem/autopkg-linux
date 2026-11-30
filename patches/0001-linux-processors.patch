@@ -104,46 +104,70 @@ index 525c820..3ead5a0 100755
              # Get the input file extension and use pkgutil
              # for .pkg, .mpkg and .xip files.
 diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
-index d3d0a34..86ecd58 100755
+index d3d0a34..1662d49 100755
 --- a/Code/autopkglib/DmgMounter.py
 +++ b/Code/autopkglib/DmgMounter.py
-@@ -19,8 +19,10 @@
- import glob
- import os
- import plistlib
-+import shutil
- import subprocess
- import sys
-+import tempfile
+@@ -37,6 +37,7 @@ class DmgMounter(Processor):
+     def __init__(self, data=None, infile=None, outfile=None):
+         super().__init__(data, infile, outfile)
+         self.mounts = dict()
++        self._dmg_hints = dict()  # non-macOS: dmg path -> in-image paths asked for
  
- from autopkglib import Processor, ProcessorError, is_mac, is_path_under, log, log_err
+     def parsePathForDMG(self, pathname):
+         """Helper method for working with paths that reference something
+@@ -48,6 +49,8 @@ class DmgMounter(Processor):
+                 )
+                 if dmg:
+                     dmg_path += extension
++                    if not is_mac():
++                        self._dmg_hints.setdefault(dmg_path, []).append(dmg_source_path)
+                     return dmg_path, dmg, dmg_source_path
+         # no disk image in path
+         return pathname, "", ""
+@@ -69,6 +72,16 @@ class DmgMounter(Processor):
+             raise ProcessorError(
+                 f"DMG path '{dmg_source_path}' resolves outside the mounted image."
+             )
++        if not is_mac():
++            try:
++                from pkgtools.dmgcache import CACHE
++                from pkgtools.udif import DmgError
++
++                CACHE.ensure(mount_point, validation_path)
++            except ImportError:
++                pass
++            except (DmgError, OSError, ValueError) as err:
++                raise ProcessorError(f"extracting '{dmg_source_path}' failed: {err}")
+         return mounted_path
  
-@@ -150,13 +152,34 @@ class DmgMounter(Processor):
+     def validate_paths_in_mount(self, mount_point, paths):
+@@ -150,13 +163,35 @@ class DmgMounter(Processor):
  
          return has_sla
  
 +    def _extract_instead_of_mount(self, pathname):
 +        """Non-macOS: no hdiutil, so extract the image's filesystem into a
-+        temporary directory (read-only semantics are not enforced) and treat
-+        that directory as the mount point. unmount() deletes it."""
++        temporary directory (shared per process, extracted once) and treat that
++        directory as the mount point. If earlier parsePathForDMG() calls told us
++        which in-image paths this processor wants, only those are extracted;
++        path_in_mount() extends the extraction on demand. unmount() releases it."""
 +        if pathname in self.mounts:
 +            raise ProcessorError(f"{pathname} is already mounted")
 +        try:
-+            from pkgtools import extract_dmg
++            from pkgtools.dmgcache import CACHE
 +            from pkgtools.udif import DmgError
 +        except ImportError:
 +            raise ProcessorError(
 +                "Disk image support on this platform requires the "
 +                "'pkgtools' package (autopkg-linux)."
 +            )
-+        mount_dir = tempfile.mkdtemp(prefix="autopkg-dmg-")
++        hints = self._dmg_hints.pop(pathname, None)
 +        try:
-+            extract_dmg(pathname, mount_dir)
++            mount_dir = CACHE.acquire(pathname, hints or None)
 +        except (DmgError, OSError, ValueError) as err:
-+            shutil.rmtree(mount_dir, ignore_errors=True)
 +            raise ProcessorError(f"extracting {pathname} failed: {err}")
 +        self.mounts[pathname] = mount_dir
-+        self.output(f"Extracted disk image {pathname} (no hdiutil on this platform)")
++        self.output(f"Opened disk image {pathname} (extracted on demand; no hdiutil on this platform)")
 +        return mount_dir
 +
      def mount(self, pathname):
@@ -157,7 +181,7 @@ index d3d0a34..86ecd58 100755
  
          # Make sure we don't try to mount something twice.
          if pathname in self.mounts:
-@@ -213,16 +236,15 @@ class DmgMounter(Processor):
+@@ -213,16 +248,17 @@ class DmgMounter(Processor):
  
      def unmount(self, pathname) -> None:
          """Unmount previously mounted image."""
@@ -172,7 +196,9 @@ index d3d0a34..86ecd58 100755
              raise ProcessorError(f"{pathname} is not mounted")
  
 +        if not is_mac():
-+            shutil.rmtree(self.mounts[pathname], ignore_errors=True)
++            from pkgtools.dmgcache import CACHE
++
++            CACHE.release(self.mounts[pathname])
 +            del self.mounts[pathname]
 +            return
 +

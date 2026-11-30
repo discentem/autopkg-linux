@@ -69,7 +69,14 @@ class Partition:
                 except lzma.LZMAError as e:
                     raise DmgError(f"corrupt lzma chunk: {e}")
             elif typ == CT_LZFSE:
-                raise DmgError("this DMG uses LZFSE compression (ULFO/ULMO), which is not supported yet")
+                try:
+                    import lzfse
+                except ImportError:
+                    raise DmgError("this DMG uses LZFSE compression; install the 'lzfse' Python package (pip install lzfse)")
+                try:
+                    data = lzfse.decompress(raw)
+                except lzfse.error as e:
+                    raise DmgError(f"corrupt LZFSE chunk: {e}")
             elif typ == CT_ADC:
                 raise DmgError("this DMG uses ADC compression (UDCO), which is not supported")
             else:

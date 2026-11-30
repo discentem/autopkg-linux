@@ -5,6 +5,7 @@ compression (decmpfs), resource forks / xattrs, journal replay.
 """
 import bisect
 import os
+from fnmatch import fnmatchcase
 import stat
 import struct
 from typing import Dict, List, Tuple
@@ -14,6 +15,7 @@ from ._paths import safe_join
 HFS_EPOCH_DELTA = 2082844800
 ROOT_ID = 2
 UF_COMPRESSED = 0x20
+SKIP, ANCESTOR, INCLUDE = 0, 1, 2
 
 
 class HfsError(Exception):
@@ -161,22 +163,62 @@ class HfsPlusVolume:
                 children.setdefault(parent, []).append((name, rec))
         return children
 
-    def extract(self, dest: str) -> int:
-        os.makedirs(dest, exist_ok=True)
-        kids = self._scan_catalog()
+    # ---- selective, resumable extraction ----
+    def _prepare(self):
+        if getattr(self, "_kids", None) is not None:
+            return
+        self._kids = self._scan_catalog()
+        self._written = set()
+        self._inodes = {}
         private = None
-        for name, rec in kids.get(ROOT_ID, []):
+        for name, rec in self._kids.get(ROOT_ID, []):
             if name.startswith("\0\0\0\0HFS+ Private"):
                 private = struct.unpack(">I", rec[8:12])[0]
-        inodes = {}
         if private:
-            for name, rec in kids.get(private, []):
+            for name, rec in self._kids.get(private, []):
                 if name.startswith("iNode") and struct.unpack(">h", rec[:2])[0] == 2:
-                    inodes[int(name[5:])] = rec
+                    self._inodes[int(name[5:])] = rec
+
+    @staticmethod
+    def compile_patterns(only):
+        """Turn glob-style in-image paths into lower-cased component lists; None means everything."""
+        if only is None:
+            return None
+        pats = []
+        for p in only:
+            comps = [c.lower() for c in p.replace("\\", "/").split("/") if c not in ("", ".")]
+            if not comps or "**" in comps or any(c == ".." for c in comps):
+                return None
+            pats.append(comps)
+        return pats or None
+
+    @staticmethod
+    def _status(pats, comps):
+        """INCLUDE (extract subtree), ANCESTOR (only a directory on the way), or SKIP."""
+        n = len(comps)
+        best = SKIP
+        for p in pats:
+            k = min(n, len(p))
+            if all(fnmatchcase(comps[i], p[i]) for i in range(k)):
+                if n >= len(p):
+                    return INCLUDE
+                best = ANCESTOR
+        return best
+
+    def extract(self, dest: str, only=None) -> int:
+        """Extract the volume (or only paths matching glob patterns in `only`) into dest.
+
+        Safe to call repeatedly with more patterns: files already written are not rewritten.
+        Matching is per path component and case-insensitive, like the volume itself.
+        """
+        os.makedirs(dest, exist_ok=True)
+        self._prepare()
+        kids, inodes = self._kids, self._inodes
+        pats = self.compile_patterns(only)
         count = [0]
         dirs = []
 
-        def walk(folder_id, path):
+        def walk(folder_id, path, comps, include_all):
             for name, rec in kids.get(folder_id, []):
                 if folder_id == ROOT_ID and (name.startswith("\0\0\0\0HFS+ Private")
                         or name in (".journal", ".journal_info_block", ".HFS+ Private Directory Data\r")):
@@ -184,6 +226,10 @@ class HfsPlusVolume:
                 safe = name.replace("/", ":")
                 if not safe or safe in (".", "..") or "\0" in safe:
                     raise HfsError(f"illegal file name {name!r}")
+                child = comps + [safe.lower()]
+                status = INCLUDE if (include_all or pats is None) else self._status(pats, child)
+                if status == SKIP:
+                    continue
                 out = safe_join(path, safe)
                 rtype = struct.unpack(">h", rec[:2])[0]
                 mode_raw = struct.unpack(">H", rec[42:44])[0]
@@ -192,12 +238,13 @@ class HfsPlusVolume:
                     os.makedirs(out, exist_ok=True)
                     dirs.append((out, mode_raw & 0o777))
                     count[0] += 1
-                    walk(struct.unpack(">I", rec[8:12])[0], out)
+                    walk(struct.unpack(">I", rec[8:12])[0], out, child, status == INCLUDE)
+                    continue
+                if status != INCLUDE or out in self._written:
                     continue
                 fid = struct.unpack(">I", rec[8:12])[0]
-                finfo_type = rec[48:52]
                 src = rec
-                if finfo_type == b"hlnk" and rec[52:56] == b"hfs+":
+                if rec[48:52] == b"hlnk" and rec[52:56] == b"hfs+":
                     inode = struct.unpack(">I", rec[44:48])[0]
                     if inode not in inodes:
                         raise HfsError(f"hard link target iNode{inode} missing for {name!r}")
@@ -225,10 +272,10 @@ class HfsPlusVolume:
                     mtime = struct.unpack(">I", src[16:20])[0] - HFS_EPOCH_DELTA
                     if mtime > 0:
                         os.utime(out, (mtime, mtime))
-                # devices/fifos/sockets ignored
+                self._written.add(out)
                 count[0] += 1
 
-        walk(ROOT_ID, dest)
+        walk(ROOT_ID, dest, [], False)
         for d, perm in reversed(dirs):
             os.chmod(d, perm | 0o700)
         return count[0]

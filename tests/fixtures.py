@@ -46,7 +46,7 @@ def pbzx(raw, chunk=64, compress=True):
     return out.getvalue()
 
 
-def xar(tree, enc="gzip", bad_checksum=False):
+def xar(tree, enc="gzip", bad_checksum=False, reverse_toc=False):
     """tree: nested dict name -> bytes | dict | ('link', target)"""
     heap = io.BytesIO()
     counter = [0]
@@ -79,6 +79,13 @@ def xar(tree, enc="gzip", bad_checksum=False):
 
     root = ET.Element("xar"); toc = ET.SubElement(root, "toc")
     build(toc, tree)
+    if reverse_toc:   # productbuild stores the <file> elements of a product archive in reverse; ids stay as they were
+        for parent in list(toc.iter()):
+            files = parent.findall("file")
+            for f in files:
+                parent.remove(f)
+            for f in reversed(files):
+                parent.append(f)
     toc_xml = ET.tostring(root)
     comp = zlib.compress(toc_xml)
     hdr = struct.pack(">4sHHQQI", b"xar!", 28, 1, len(comp), len(toc_xml), 1)

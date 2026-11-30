@@ -84,7 +84,16 @@ class XarArchive:
         self._walk(toc_el, "")
 
     def _walk(self, parent, prefix):
-        for f in parent.findall("file"):
+        # Entries are listed in file-id order, as `xar -tf` does. Some tools (productbuild) store the <file> elements
+        # in the TOC in reverse, so document order would list a product archive's components backwards, and
+        # Munki's makepkginfo builds its receipts array in this order.
+        def file_id(f):
+            try:
+                return int(f.get("id", ""))
+            except ValueError:
+                return 1 << 62
+
+        for f in sorted(parent.findall("file"), key=file_id):   # sorted() is stable: ties keep document order
             name = f.findtext("name") or ""
             if not name or name in (".", "..") or "/" in name:
                 raise XarError(f"illegal entry name {name!r}")

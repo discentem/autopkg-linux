@@ -1,6 +1,6 @@
 import hashlib, io, os, plistlib, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
-sys.path[:0] = [ROOT]
+sys.path[:0] = [ROOT, HERE]
 from pkgtools import makepkginfo as mk
 from pkgtools import pkginfo as pi
 from pkgtools.pkgbuild import build_component_pkg
@@ -120,6 +120,21 @@ class FlatPackage(unittest.TestCase):
         self.assertEqual(run("/no/such/file.pkg")[0], 1)
         self.assertEqual(run(os.path.join(self.d, "root"))[0], 1)       # not an installer item
         self.assertEqual(run(self.pkg, "--not-a-real-option")[0], 1)
+
+
+class XarOrder(unittest.TestCase):
+    def test_entries_listed_in_id_order_even_if_the_toc_is_stored_reversed(self):
+        """`xar -tf` lists by file id; Munki builds the receipts array in that order (found by comparing with Munki 7.4.2)."""
+        from fixtures import xar
+        from pkgtools import XarArchive
+        tree = {"core.pkg": {"Bom": b"b", "PackageInfo": b"<pkg-info/>"}, "admin.pkg": {"PackageInfo": b"<pkg-info/>"},
+                "Distribution": b"<installer-gui-script/>"}
+        want = ["core.pkg", "core.pkg/Bom", "core.pkg/PackageInfo", "admin.pkg", "admin.pkg/PackageInfo", "Distribution"]
+        for reverse in (False, True):
+            with tempfile.NamedTemporaryFile(suffix=".pkg") as f:
+                f.write(xar(tree, reverse_toc=reverse)); f.flush()
+                with XarArchive(f.name) as x:
+                    self.assertEqual(x.names(), want, f"reverse_toc={reverse}")
 
 
 class PopenShim(unittest.TestCase):

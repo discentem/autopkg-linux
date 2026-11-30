@@ -1,0 +1,28 @@
+name: debug xar listing order (temporary)
+on: workflow_dispatch
+jobs:
+  order:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Compare xar -tf with pkgtools order
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p dl && gh release download v7.4.2 --repo munki/munki --pattern 'munkitools-*.pkg' --dir dl
+          P=$(ls dl/munkitools-*.pkg)
+          echo "=== /usr/bin/xar -tf (PackageInfo / Distribution lines)"
+          /usr/bin/xar -tf "$P" | grep -nE "PackageInfo$|Distribution$"
+          echo "=== pkgtools XarArchive.names()"
+          PYTHONPATH=. python3 - "$P" <<'PY'
+          import sys
+          from pkgtools import XarArchive
+          with XarArchive(sys.argv[1]) as x:
+              for i, n in enumerate(x.names(), 1):
+                  if n.endswith("PackageInfo") or n.endswith("Distribution"):
+                      print(f"{i}:{n}")
+          PY
+          echo "=== first 12 lines of xar -tf, and of the TOC"
+          /usr/bin/xar -tf "$P" | head -12
+          /usr/bin/xar --dump-toc=- -f "$P" | grep -E "<name>|<file id" | head -24

@@ -114,8 +114,10 @@ The Munki processors need two external tools. Munki 7 is Swift, but on `main` on
   `pkginfolib.swift`/`pkgutils.swift` that the processors use: flat-package receipts/version/min-OS from `PackageInfo`/`Distribution`,
   drag-and-drop DMGs (`copy_from_dmg`, `installs` items with version comparison keys, folders of apps), `-f` installs items, the
   override/script/catalog options. Options it does not implement are rejected, not ignored. It reads DMGs with the same once-per-run
-  cache as the other processors, and `MunkiImporter`/`MunkiInstallsItemsCreator`/`MunkiInfoCreator` call it in-process when
-  `/usr/local/munki/makepkginfo` does not exist.
+  cache as the other processors. Which `makepkginfo` runs is an explicit choice, never a silent substitution:
+  `MunkiImporter`/`MunkiInstallsItemsCreator`/`MunkiInfoCreator` run `/usr/local/munki/makepkginfo`, and if it is missing they fail with
+  an error that says so. Setting `AUTOPKG_MAKEPKGINFO=pkgtools` opts in to this implementation (run in-process; the log says so).
+  The CI harness sets it.
 * **`makecatalogs`: Munki's own Linux build**, the `makecatalogs_for_linux.zip` asset of Munki's releases, installed at
   `/usr/local/munki/makecatalogs`. `MakeCatalogs.munki` then runs unmodified. CI runs it on every `.munki` repo it produced and
   fails if the catalog does not list the imported item.

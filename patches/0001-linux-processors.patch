@@ -1,3 +1,79 @@
+diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
+index d3d0a34..86ecd58 100755
+--- a/Code/autopkglib/DmgMounter.py
++++ b/Code/autopkglib/DmgMounter.py
+@@ -19,8 +19,10 @@
+ import glob
+ import os
+ import plistlib
++import shutil
+ import subprocess
+ import sys
++import tempfile
+ 
+ from autopkglib import Processor, ProcessorError, is_mac, is_path_under, log, log_err
+ 
+@@ -150,13 +152,34 @@ class DmgMounter(Processor):
+ 
+         return has_sla
+ 
++    def _extract_instead_of_mount(self, pathname):
++        """Non-macOS: no hdiutil, so extract the image's filesystem into a
++        temporary directory (read-only semantics are not enforced) and treat
++        that directory as the mount point. unmount() deletes it."""
++        if pathname in self.mounts:
++            raise ProcessorError(f"{pathname} is already mounted")
++        try:
++            from pkgtools import extract_dmg
++            from pkgtools.udif import DmgError
++        except ImportError:
++            raise ProcessorError(
++                "Disk image support on this platform requires the "
++                "'pkgtools' package (autopkg-linux)."
++            )
++        mount_dir = tempfile.mkdtemp(prefix="autopkg-dmg-")
++        try:
++            extract_dmg(pathname, mount_dir)
++        except (DmgError, OSError, ValueError) as err:
++            shutil.rmtree(mount_dir, ignore_errors=True)
++            raise ProcessorError(f"extracting {pathname} failed: {err}")
++        self.mounts[pathname] = mount_dir
++        self.output(f"Extracted disk image {pathname} (no hdiutil on this platform)")
++        return mount_dir
++
+     def mount(self, pathname):
+         """Mount image with hdiutil."""
+         if not is_mac():
+-            raise ProcessorError(
+-                "Disk image mounting is only supported on macOS. "
+-                "The 'hdiutil' utility is not available on this platform."
+-            )
++            return self._extract_instead_of_mount(pathname)
+ 
+         # Make sure we don't try to mount something twice.
+         if pathname in self.mounts:
+@@ -213,16 +236,15 @@ class DmgMounter(Processor):
+ 
+     def unmount(self, pathname) -> None:
+         """Unmount previously mounted image."""
+-        if not is_mac():
+-            raise ProcessorError(
+-                "Disk image unmounting is only supported on macOS. "
+-                "The 'hdiutil' utility is not available on this platform."
+-            )
+-
+         # Don't try to unmount something we didn't mount.
+         if pathname not in self.mounts:
+             raise ProcessorError(f"{pathname} is not mounted")
+ 
++        if not is_mac():
++            shutil.rmtree(self.mounts[pathname], ignore_errors=True)
++            del self.mounts[pathname]
++            return
++
+         # Call hdiutil.
+         try:
+             proc = subprocess.Popen(
 diff --git a/Code/autopkglib/FlatPkgUnpacker.py b/Code/autopkglib/FlatPkgUnpacker.py
 index 189c802..99bedb3 100755
 --- a/Code/autopkglib/FlatPkgUnpacker.py

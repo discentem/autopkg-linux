@@ -1,0 +1,156 @@
+"""Random-access reader for Apple UDIF (.dmg) images. Stdlib only.
+
+Supports raw, zero, zlib (UDZO) and bzip2 (UDBZ) chunks. ADC and LZFSE (ULFO/ULMO)
+chunks raise DmgError with a clear message.
+"""
+import bisect
+import bz2
+import plistlib
+import struct
+import zlib
+from collections import OrderedDict
+
+SECTOR = 512
+
+
+class DmgError(Exception):
+    pass
+
+
+CT_ZERO, CT_RAW, CT_IGNORE = 0, 1, 2
+CT_ADC, CT_ZLIB, CT_BZ2, CT_LZFSE = 0x80000004, 0x80000005, 0x80000006, 0x80000007
+CT_COMMENT, CT_TERM = 0x7FFFFFFE, 0xFFFFFFFF
+
+
+class Partition:
+    """One blkx table: a run of sectors, readable at byte granularity."""
+
+    def __init__(self, dmg, name, first_sector, sector_count, data_offset, chunks):
+        self.dmg = dmg
+        self.name = name
+        self.first_sector = first_sector
+        self.sector_count = sector_count
+        self.size = sector_count * SECTOR
+        self._data_offset = data_offset
+        self._chunks = chunks  # (start_sector_rel, count, type, off, len)
+        self._starts = [c[0] for c in chunks]
+        self._cache = OrderedDict()
+
+    def _chunk_bytes(self, idx):
+        if idx in self._cache:
+            self._cache.move_to_end(idx)
+            return self._cache[idx]
+        start, count, typ, off, length = self._chunks[idx]
+        want = count * SECTOR
+        if typ in (CT_ZERO, CT_IGNORE):
+            data = bytes(want)
+        else:
+            fh = self.dmg._fh
+            fh.seek(self._data_offset + off)
+            raw = fh.read(length)
+            if len(raw) != length:
+                raise DmgError("truncated DMG data")
+            if typ == CT_RAW:
+                data = raw
+            elif typ == CT_ZLIB:
+                try:
+                    data = zlib.decompress(raw)
+                except zlib.error as e:
+                    raise DmgError(f"corrupt zlib chunk: {e}")
+            elif typ == CT_BZ2:
+                try:
+                    data = bz2.decompress(raw)
+                except (OSError, ValueError) as e:
+                    raise DmgError(f"corrupt bzip2 chunk: {e}")
+            elif typ == CT_LZFSE:
+                raise DmgError("this DMG uses LZFSE compression (ULFO/ULMO), which is not supported yet")
+            elif typ == CT_ADC:
+                raise DmgError("this DMG uses ADC compression (UDCO), which is not supported")
+            else:
+                raise DmgError(f"unknown DMG chunk type {typ:#x}")
+            if len(data) != want:
+                raise DmgError("decompressed chunk has wrong size")
+        self._cache[idx] = data
+        if len(self._cache) > 24:
+            self._cache.popitem(last=False)
+        return data
+
+    def read(self, offset: int, n: int) -> bytes:
+        if offset < 0 or n < 0:
+            raise DmgError("bad read")
+        end = min(offset + n, self.size)
+        out = []
+        pos = offset
+        while pos < end:
+            sec = pos // SECTOR
+            i = bisect.bisect_right(self._starts, sec) - 1
+            if i < 0:
+                raise DmgError("read before first chunk")
+            start, count, *_ = self._chunks[i]
+            if sec >= start + count:
+                # gap between chunks: treat as zeros up to next chunk
+                nxt = self._chunks[i + 1][0] * SECTOR if i + 1 < len(self._chunks) else end
+                take = min(nxt, end) - pos
+                out.append(bytes(take)); pos += take
+                continue
+            data = self._chunk_bytes(i)
+            rel = pos - start * SECTOR
+            take = min(len(data) - rel, end - pos)
+            out.append(data[rel:rel + take]); pos += take
+        return b"".join(out)
+
+
+class UdifImage:
+    def __init__(self, path: str):
+        self._fh = open(path, "rb")
+        try:
+            self._parse()
+        except Exception:
+            self._fh.close()
+            raise
+
+    def close(self):
+        self._fh.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        self.close()
+
+    def _parse(self):
+        fh = self._fh
+        fh.seek(0, 2)
+        size = fh.tell()
+        if size < 512:
+            raise DmgError("file too small for a DMG")
+        fh.seek(size - 512)
+        k = fh.read(512)
+        if k[:4] != b"koly":
+            raise DmgError("no UDIF trailer ('koly'); not a compressed/UDIF dmg "
+                           "(raw HFS/ISO images are not handled here)")
+        xoff, xlen = struct.unpack(">QQ", k[216:232])
+        if xlen == 0 or xoff + xlen > size:
+            raise DmgError("bad XML plist location in UDIF trailer")
+        fh.seek(xoff)
+        try:
+            pl = plistlib.loads(fh.read(xlen))
+            blkx = pl["resource-fork"]["blkx"]
+        except Exception as e:
+            raise DmgError(f"bad UDIF plist: {e}")
+        self.partitions = []
+        for b in blkx:
+            d = b["Data"]
+            if d[:4] != b"mish":
+                raise DmgError("bad blkx table")
+            first, count, doff = struct.unpack(">QQQ", d[8:32])
+            n = struct.unpack(">I", d[200:204])[0]
+            chunks = []
+            for i in range(n):
+                t, _c, s, c, o, l = struct.unpack(">IIQQQQ", d[204 + 40 * i:244 + 40 * i])
+                if t == CT_TERM:
+                    break
+                if t == CT_COMMENT:
+                    continue
+                chunks.append((s, c, t, o, l))
+            self.partitions.append(Partition(self, b.get("Name", ""), first, count, doff, chunks))

@@ -43,7 +43,9 @@ def strict_verify(path: str, requirement: Optional[str] = None, rcodesign: Optio
         args += ["-R", requirement]
     if at:
         args += ["--at", at]
-    p = subprocess.run(args, capture_output=True, text=True)
+    # rcodesign reads RCODESIGN_* env vars as configuration; keep verification hermetic.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("RCODESIGN_")}
+    p = subprocess.run(args, capture_output=True, text=True, env=env)
     try:
         report = json.loads(p.stdout)
     except ValueError:

@@ -27,8 +27,8 @@ env:
   AUTOPKG_SHA: e9e52c03baafcd44af7ecf18ecdbb4a73701bc8b
   RECIPES_REPO: autopkg/recipes
   RECIPES_SHA: 0f7b61ab061c77710be4140c404910a11f89fc7b
-  RCODESIGN_REPO: discentem/apple-platform-rs
-  RCODESIGN_SHA: a10a8ed2a48c6a120929f86a6d2dab15a05763c0
+  FORK_RCODESIGN_REPO: discentem/apple-platform-rs
+  FORK_RCODESIGN_SHA: a10a8ed2a48c6a120929f86a6d2dab15a05763c0
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:
@@ -48,8 +48,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: ${{ env.RCODESIGN_REPO }}
-          ref: ${{ env.RCODESIGN_SHA }}
+          repository: ${{ env.FORK_RCODESIGN_REPO }}
+          ref: ${{ env.FORK_RCODESIGN_SHA }}
           path: rcodesign-fork
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -137,7 +137,7 @@ jobs:
         with: { pattern: results-*, merge-multiple: true, path: results }
       - name: Report (fails on regressions only)
         run: |
-          python ci/recipes.py report --results results/results-*.json \
+          python ci/recipes.py report --results $(find results -name "results-*.json") \
             --expected ci/expected.json --summary "$GITHUB_STEP_SUMMARY"
 
   mac-validate:

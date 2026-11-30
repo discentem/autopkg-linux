@@ -11,7 +11,12 @@ and the other not as a difference.
 """
 import argparse, os, plistlib, subprocess, sys, time
 
-REAL = os.environ.get("MUNKI_MAKEPKGINFO", "/usr/local/munki/makepkginfo")   # override only for testing this script
+# The two tools being compared. By default Munki's own makepkginfo ("Munki") against pkgtools.makepkginfo ("pkgtools");
+# both can be replaced to compare other builds, for example the Swift port on Linux against pkgtools.
+REAL = os.environ.get("MUNKI_MAKEPKGINFO", "/usr/local/munki/makepkginfo")
+MINE_CMD = os.environ.get("MINE_CMD")          # e.g. "/path/to/swift-built/makepkginfo"; default python -m pkgtools.makepkginfo
+REAL_LABEL = os.environ.get("REAL_LABEL", "Munki")
+MINE_LABEL = os.environ.get("MINE_LABEL", "pkgtools")
 IGNORED = {"_metadata"}
 ITEM_EXT = (".dmg", ".pkg", ".mpkg", ".iso")
 
@@ -35,16 +40,16 @@ def diff(a, b, path=""):
             if not path and k in IGNORED:
                 continue
             if k not in a:
-                out.append(f"{path}/{k}: only in pkgtools: {b[k]!r}"[:300])
+                out.append(f"{path}/{k}: only in {MINE_LABEL}: {b[k]!r}"[:300])
             elif k not in b:
-                out.append(f"{path}/{k}: only in Munki: {a[k]!r}"[:300])
+                out.append(f"{path}/{k}: only in {REAL_LABEL}: {a[k]!r}"[:300])
             else:
                 out += diff(a[k], b[k], f"{path}/{k}")
     elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
         for i, (x, y) in enumerate(zip(a, b)):
             out += diff(x, y, f"{path}[{i}]")
     elif a != b:
-        out.append(f"{path}: Munki={a!r} pkgtools={b!r}"[:300])
+        out.append(f"{path}: {REAL_LABEL}={a!r} {MINE_LABEL}={b!r}"[:300])
     return out
 
 
@@ -53,12 +58,13 @@ def compare(label, item, args, env):
     base = [item] if item else []
     t = time.time()
     rk, real = run([REAL] + base + args)
-    mk, mine = run([sys.executable, "-m", "pkgtools.makepkginfo"] + base + args, env)
+    mine_cmd = MINE_CMD.split() if MINE_CMD else [sys.executable, "-m", "pkgtools.makepkginfo"]
+    mk, mine = run(mine_cmd + base + args, env)
     secs = time.time() - t
     if rk == "err" and mk == "err":
-        return "SAME-REFUSAL", [f"both refuse: Munki: {real} | pkgtools: {mine}"], secs
+        return "SAME-REFUSAL", [f"both refuse: {REAL_LABEL}: {real} | {MINE_LABEL}: {mine}"], secs
     if rk != mk:
-        who = "Munki" if rk == "err" else "pkgtools"
+        who = REAL_LABEL if rk == "err" else MINE_LABEL
         return "DIFFERS", [f"only {who} refused: {real if rk == 'err' else mine}"], secs
     d = diff(real, mine)
     return ("MATCH" if not d else "DIFFERS"), d, secs

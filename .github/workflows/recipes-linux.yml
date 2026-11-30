@@ -30,6 +30,7 @@ env:
   FORK_RCODESIGN_REPO: discentem/apple-platform-rs
   FORK_RCODESIGN_SHA: 2ed319a6c71898ea503abb6bc87e7ce7edb2b21c
   MUNKI_TAG: v7.4.2
+  MUNKI_FORK_REF: 5678de4beea62f7faef2a2d826e474b6fbb76571   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
 jobs:
@@ -207,4 +208,63 @@ jobs:
             inputs/HandBrake-*.dmg \
             "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla" \
             "inputs/GoogleChrome.pkg::--uninstall_method=removepackages,--RestartAction=RequireRestart" \
+            "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"
+
+  munki-swift:
+    name: Swift makepkginfo (discentem/munki) on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: swift-actions/setup-swift@v2
+        if: runner.os == 'Linux'
+        with: { swift-version: "6.3.3" }
+      - uses: actions/checkout@v4
+        with: { repository: discentem/munki, ref: "${{ env.MUNKI_FORK_REF }}", path: munki-fork }
+      - name: Build makepkginfo from the fork
+        working-directory: munki-fork/code/cli/munki
+        run: |
+          swift --version
+          MUNKI_TOOL=makepkginfo swift build -c release
+          echo "SWIFT_MAKEPKGINFO=$PWD/.build/release/makepkginfo" >> "$GITHUB_ENV"
+      - name: "Munki 7 release (macOS, the reference tool)"
+        if: runner.os == 'macOS'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p munki-dl && gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir munki-dl
+          sudo installer -pkg munki-dl/munkitools-*.pkg -target /
+      - name: Fetch inputs (only read, never run)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p inputs
+          curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
+          gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir inputs
+          if [ "$RUNNER_OS" = macOS ]; then
+            curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
+            gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
+          fi
+      - name: "Linux: Swift port vs pkgtools (pkgtools is checked against Munki 7 on macOS in the munki-compare job)"
+        if: runner.os == 'Linux'
+        env:
+          MUNKI_MAKEPKGINFO: ${{ env.SWIFT_MAKEPKGINFO }}
+          REAL_LABEL: swift-linux
+          MINE_LABEL: pkgtools
+        run: |
+          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg \
+            "inputs/GoogleChrome.pkg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla,--uninstall_method=removepackages" \
+            "::-f,/etc/hosts,-f,/usr/bin,-f,/no/such/file"
+      - name: "macOS: Swift port (this branch) vs Munki 7 release"
+        if: runner.os == 'macOS'
+        env:
+          MINE_CMD: ${{ env.SWIFT_MAKEPKGINFO }}
+          REAL_LABEL: munki-7-release
+          MINE_LABEL: swift-fork
+        run: |
+          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg inputs/Firefox.dmg inputs/HandBrake-*.dmg \
+            "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64" \
             "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"

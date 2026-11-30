@@ -28,7 +28,10 @@ Works on Linux with the patch in `patches/0001-linux-processors.patch` (apply in
 - Pkg signatures (`pkgtools/pkgsig.py`): rcodesign + OpenSSL against a pinned Apple Root CA (see module docstring for
   the trust model and known gaps: no revocation check, legacy RSA signature ignored, timestamp binding trusted to rcodesign).
   Authority names come out in the same format as `pkgutil --check-signature`.
-- NOT supported: `.app` signature verification (processor refuses, fail-closed), `.mpkg`/`.xip`, pkg creation
+- `.app` signature verification: via the `rcodesign verify-bundle` fork in `rcodesign-fork/` (local git repo, branch `verify-bundle`,
+  git-ignored here; see its `FORK-NOTES.md`). `pkgtools/appsig.py` wraps it; `CodeSignatureVerifier` uses it off-macOS.
+  Build: `cargo build --release -p apple-codesign`, then `export AUTOPKG_RCODESIGN=<target>/release/rcodesign`.
+- NOT supported: `.mpkg`/`.xip`, pkg creation
   (`PkgCreator`, `FlatPkgPacker`), `PkgExtractor`, `Unarchiver`, Munki processors.
 
 Setup: `tools/fetch-rcodesign.sh` (checksum-verified), needs `openssl` on PATH and `pyyaml`.
@@ -47,3 +50,13 @@ Bugs that real data exposed and my synthetic fixtures had hidden:
 1. pbzx chunk header is (uncompressed_size, compressed_length), not a flag bit.
 2. `pkgutil --expand` leaves Payload/Scripts as files and wipes its destination (`full=True` gives `--expand-full`).
 3. OpenSSL rejects Apple's critical custom certificate extensions unless `-ignore_critical` is used.
+
+## rcodesign fork results (2026-11-29)
+Real apps verified OK (outside autopkg): Google Chrome (342 files, 17 nested), Google Earth Pro (365 / 41), Firefox 161 (89 / 23),
+VS Code (3537 files / 9 nested; 650 MB zip). Tamper suite (`rcodesign-fork/apple-codesign/tests-extra/negative_tests.py`, 21 tests:
+flipped code in main/nested binaries, modified/removed/added files incl. inside nested bundles, edited Info.plist/CodeResources,
+swapped nested binary, unsigned junk, symlink swap, corrupted CMS, expired/future time, wrong team/identifier, unsupported
+requirement syntax, self-signed re-sign, ad-hoc) all rejected on Firefox; Chrome and VS Code 20/21 with the 21st also rejected
+(only my expected-message text was too narrow, since fixed). Stock `rcodesign verify` accepts a binary whose CodeDirectory
+identifier was edited; `verify-bundle` rejects it.
+Further real-data bug: DMG reader lacked LZMA chunks (Firefox); added.

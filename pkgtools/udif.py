@@ -1,10 +1,11 @@
 """Random-access reader for Apple UDIF (.dmg) images. Stdlib only.
 
-Supports raw, zero, zlib (UDZO) and bzip2 (UDBZ) chunks. ADC and LZFSE (ULFO/ULMO)
+Supports raw, zero, zlib (UDZO), bzip2 (UDBZ) and LZMA (ULMO) chunks. ADC and LZFSE (ULFO/ULMO)
 chunks raise DmgError with a clear message.
 """
 import bisect
 import bz2
+import lzma
 import plistlib
 import struct
 import zlib
@@ -18,7 +19,7 @@ class DmgError(Exception):
 
 
 CT_ZERO, CT_RAW, CT_IGNORE = 0, 1, 2
-CT_ADC, CT_ZLIB, CT_BZ2, CT_LZFSE = 0x80000004, 0x80000005, 0x80000006, 0x80000007
+CT_ADC, CT_ZLIB, CT_BZ2, CT_LZFSE, CT_LZMA = 0x80000004, 0x80000005, 0x80000006, 0x80000007, 0x80000008
 CT_COMMENT, CT_TERM = 0x7FFFFFFE, 0xFFFFFFFF
 
 
@@ -62,6 +63,11 @@ class Partition:
                     data = bz2.decompress(raw)
                 except (OSError, ValueError) as e:
                     raise DmgError(f"corrupt bzip2 chunk: {e}")
+            elif typ == CT_LZMA:
+                try:
+                    data = lzma.decompress(raw)
+                except lzma.LZMAError as e:
+                    raise DmgError(f"corrupt lzma chunk: {e}")
             elif typ == CT_LZFSE:
                 raise DmgError("this DMG uses LZFSE compression (ULFO/ULMO), which is not supported yet")
             elif typ == CT_ADC:

@@ -1,5 +1,5 @@
 diff --git a/Code/autopkglib/CodeSignatureVerifier.py b/Code/autopkglib/CodeSignatureVerifier.py
-index 525c820..1ee8577 100755
+index 525c820..450fbd1 100755
 --- a/Code/autopkglib/CodeSignatureVerifier.py
 +++ b/Code/autopkglib/CodeSignatureVerifier.py
 @@ -211,17 +211,38 @@ class CodeSignatureVerifier(DmgMounter):
@@ -46,7 +46,39 @@ index 525c820..1ee8577 100755
  
          process = ["/usr/sbin/pkgutil", "--check-signature", path]
  
-@@ -428,13 +449,6 @@ class CodeSignatureVerifier(DmgMounter):
+@@ -312,6 +333,31 @@ class CodeSignatureVerifier(DmgMounter):
+                 "DISABLE_CODE_SIGNATURE_VERIFICATION to a non-empty value."
+             )
+ 
++        if sys.platform != "darwin":
++            # No codesign: strict verification via the rcodesign verify-bundle fork.
++            if codesign_additional_arguments:
++                raise ProcessorError(
++                    "'codesign_additional_arguments' cannot be honored on this platform."
++                )
++            try:
++                from pkgtools.appsig import check_app_signature
++            except ImportError:
++                raise ProcessorError(
++                    "Application signature verification on this platform requires "
++                    "the 'pkgtools' package (autopkg-linux)."
++                )
++            result = check_app_signature(path, requirement)
++            for line in result.findings:
++                self.output(line)
++            if not result.valid:
++                raise ProcessorError(
++                    f"Code signature verification failed: {result.reason}. Note that "
++                    "all verifications can be disabled by setting the variable "
++                    "DISABLE_CODE_SIGNATURE_VERIFICATION to a non-empty value."
++                )
++            self.output(f"Signature is valid ({result.identifier}, team {result.team_id})")
++            return
++
+         if self.codesign_verify(
+             path,
+             requirement,
+@@ -428,13 +474,6 @@ class CodeSignatureVerifier(DmgMounter):
                  "WARNING: Code signature verification disabled for this recipe run."
              )
              return
@@ -60,7 +92,7 @@ index 525c820..1ee8577 100755
          # Validate argument types before doing any work.
          requirement = self.env.get("requirement")
          if requirement is not None and not isinstance(requirement, str):
-@@ -487,8 +501,8 @@ class CodeSignatureVerifier(DmgMounter):
+@@ -487,8 +526,8 @@ class CodeSignatureVerifier(DmgMounter):
                      f"globbed '{input_path}'."
                  )
  
@@ -71,19 +103,6 @@ index 525c820..1ee8577 100755
  
              # Get the input file extension and use pkgutil
              # for .pkg, .mpkg and .xip files.
-@@ -506,6 +520,12 @@ class CodeSignatureVerifier(DmgMounter):
- 
-             # For everything else, use /usr/bin/codesign.
-             else:
-+                if sys.platform != "darwin":
-+                    raise ProcessorError(
-+                        "Application (.app) code signature verification is not "
-+                        "supported on this platform yet: only flat .pkg "
-+                        "signatures can be verified without macOS."
-+                    )
-                 self.process_code_signature(matched_input_path)
- 
-         finally:
 diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
 index d3d0a34..86ecd58 100755
 --- a/Code/autopkglib/DmgMounter.py

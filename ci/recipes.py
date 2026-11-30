@@ -171,6 +171,12 @@ def run_one(name, info, a):
         for f in glob.glob(os.path.join(munki_repo, "pkgsinfo", "**", "*.plist"), recursive=True):
             os.makedirs(os.path.join(a.collect, name), exist_ok=True)
             shutil.copy2(f, os.path.join(a.collect, name, os.path.basename(f)))
+    if a.collect_munki and res["status"] == "pass" and name.endswith(".munki"):
+        # the installer items this recipe imported, for ci/munki_compare.py on macOS (size-capped: artifacts are not free)
+        for f in glob.glob(os.path.join(munki_repo, "pkgs", "**", "*"), recursive=True):
+            if os.path.isfile(f) and os.path.getsize(f) <= a.max_item_mb * 1024 * 1024:
+                os.makedirs(os.path.join(a.collect_munki, name), exist_ok=True)
+                shutil.copy2(f, os.path.join(a.collect_munki, name, os.path.basename(f)))
     if not a.keep:
         shutil.rmtree(work, ignore_errors=True)
     return name, res
@@ -267,7 +273,7 @@ def main():
     r.add_argument("--recipes", required=True); r.add_argument("--autopkg", required=True); r.add_argument("--rcodesign", required=True)
     r.add_argument("--work", required=True); r.add_argument("--out", required=True); r.add_argument("--repo")
     r.add_argument("--only"); r.add_argument("--shard"); r.add_argument("--jobs", type=int, default=4)
-    r.add_argument("--timeout", type=int, default=900); r.add_argument("--keep", action="store_true"); r.add_argument("--collect", help="copy packages built by passing .pkg recipes here"); r.add_argument("--list-only", action="store_true")
+    r.add_argument("--timeout", type=int, default=900); r.add_argument("--keep", action="store_true"); r.add_argument("--collect", help="copy packages built by passing .pkg recipes here"); r.add_argument("--collect-munki", help="copy the installer items imported by passing .munki recipes here"); r.add_argument("--max-item-mb", type=int, default=300); r.add_argument("--list-only", action="store_true")
     q = sub.add_parser("report")
     q.add_argument("--results", nargs="+", required=True); q.add_argument("--expected", required=True)
     q.add_argument("--update", action="store_true"); q.add_argument("--summary")

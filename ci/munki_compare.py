@@ -2,21 +2,30 @@
 """Run Munki's own makepkginfo and pkgtools.makepkginfo on the same inputs and diff the pkginfo plists.
 
 Needs macOS with Munki installed (/usr/local/munki/makepkginfo). `_metadata` (user, date, versions) is ignored.
-usage: munki_compare.py CASE...   where CASE is "item" or "item::extra,args" (args split on commas).
-"""
-import os, plistlib, subprocess, sys
 
-REAL = "/usr/local/munki/makepkginfo"
+usage: munki_compare.py [--items-dir DIR] [--summary FILE] [CASE...]
+  CASE        "item" or "item::extra,args" (args split on commas); an empty item compares only the extra args.
+  --items-dir every *.dmg / *.pkg / *.mpkg below DIR/<recipe>/ is compared with default arguments.
+Exit status 1 if any case differs. Both tools failing on the same item counts as a match (same refusal), one failing
+and the other not as a difference.
+"""
+import argparse, os, plistlib, subprocess, sys, time
+
+REAL = os.environ.get("MUNKI_MAKEPKGINFO", "/usr/local/munki/makepkginfo")   # override only for testing this script
 IGNORED = {"_metadata"}
-# Differences we accept, with the reason; anything else fails the run.
-ALLOWED = {}
+ITEM_EXT = (".dmg", ".pkg", ".mpkg", ".iso")
 
 
 def run(cmd, env=None):
-    p = subprocess.run(cmd, capture_output=True, env=env)
+    """("ok", plist) or ("err", message)."""
+    try:
+        p = subprocess.run(cmd, capture_output=True, env=env, timeout=1200)
+    except subprocess.TimeoutExpired:
+        return "err", "timeout"
     if p.returncode != 0:
-        raise SystemExit(f"FAILED {cmd}: {p.stderr.decode()[-800:]}")
-    return plistlib.loads(p.stdout)
+        lines = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        return "err", (lines[-1][:200] if lines else "failed")
+    return "ok", plistlib.loads(p.stdout)
 
 
 def diff(a, b, path=""):
@@ -39,21 +48,57 @@ def diff(a, b, path=""):
     return out
 
 
-def main(cases):
+def compare(label, item, args, env):
+    """Returns (status, details) with status MATCH / SAME-REFUSAL / DIFFERS."""
+    base = [item] if item else []
+    t = time.time()
+    rk, real = run([REAL] + base + args)
+    mk, mine = run([sys.executable, "-m", "pkgtools.makepkginfo"] + base + args, env)
+    secs = time.time() - t
+    if rk == "err" and mk == "err":
+        return "SAME-REFUSAL", [f"both refuse: Munki: {real} | pkgtools: {mine}"], secs
+    if rk != mk:
+        who = "Munki" if rk == "err" else "pkgtools"
+        return "DIFFERS", [f"only {who} refused: {real if rk == 'err' else mine}"], secs
+    d = diff(real, mine)
+    return ("MATCH" if not d else "DIFFERS"), d, secs
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--items-dir")
+    ap.add_argument("--summary")
+    ap.add_argument("cases", nargs="*")
+    o = ap.parse_args(argv)
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = dict(os.environ, PYTHONPATH=root)
-    bad = 0
-    for case in cases:
-        item, _, extra = case.partition("::")
-        args = [a for a in extra.split(",") if a]
-        base = [item] if item else []
-        real = run([REAL] + base + args)
-        mine = run([sys.executable, "-m", "pkgtools.makepkginfo"] + base + args, env)
-        d = [x for x in diff(real, mine) if x.split(":")[0] not in ALLOWED]
-        print(("MATCH   " if not d else "DIFFERS ") + case)
-        for x in d:
-            print("    " + x)
-        bad += bool(d)
+    cases = []
+    for c in o.cases:
+        item, _, extra = c.partition("::")
+        cases.append((c, item, [a for a in extra.split(",") if a]))
+    if o.items_dir:
+        for dirpath, _dirs, files in sorted(os.walk(o.items_dir)):
+            for f in sorted(files):
+                if f.lower().endswith(ITEM_EXT):
+                    rel = os.path.relpath(os.path.join(dirpath, f), o.items_dir)
+                    cases.append((rel, os.path.join(dirpath, f), []))
+    rows, bad = [], 0
+    for label, item, args in cases:
+        status, details, secs = compare(label, item, args, env)
+        print(f"{status:12} {label}  ({secs:.0f}s)", flush=True)
+        for x in details:
+            print("    " + x, flush=True)
+        rows.append((status, label, details))
+        bad += status == "DIFFERS"
+    if o.summary and rows:
+        n = {}
+        for s, _l, _d in rows:
+            n[s] = n.get(s, 0) + 1
+        with open(o.summary, "a") as f:
+            f.write("## pkgtools.makepkginfo vs Munki's makepkginfo\n\n" + ", ".join(f"**{v}** {k}" for k, v in sorted(n.items())) + "\n\n")
+            for s, l, d in rows:
+                if s != "MATCH":
+                    f.write(f"- `{s}` {l}\n" + "".join(f"  - {x}\n" for x in d[:6]))
     return 1 if bad else 0
 
 

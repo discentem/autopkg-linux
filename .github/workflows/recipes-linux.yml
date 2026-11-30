@@ -116,7 +116,7 @@ jobs:
             --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
             --work "$RUNNER_TEMP/work" --out results-${{ matrix.shard }}.json \
             --only '${{ steps.which.outputs.only }}' --shard ${{ matrix.shard }}/${{ matrix.shards }} \
-            --jobs 4 --timeout 900 --collect "$RUNNER_TEMP/built"
+            --jobs 4 --timeout 900 --collect "$RUNNER_TEMP/built" --collect-munki "$RUNNER_TEMP/munki-items"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -125,6 +125,14 @@ jobs:
             results-${{ matrix.shard }}.json
             ${{ runner.temp }}/work/logs
           if-no-files-found: warn
+      # Installer items the .munki recipes imported, for the macOS makepkginfo comparison (kept one day)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: munki-items-${{ matrix.shard }}
+          path: ${{ runner.temp }}/munki-items
+          retention-days: 1
+          if-no-files-found: ignore
       # Packages this shard built, for the macOS validation job (only PR/push smoke runs: they are few and small)
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -163,6 +171,8 @@ jobs:
 
   munki-compare:
     name: pkgtools.makepkginfo vs Munki's own makepkginfo (macOS)
+    needs: [recipes]
+    if: always()
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -183,7 +193,13 @@ jobs:
           curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
           gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
           ls -la inputs
-      - name: Compare
+      - uses: actions/download-artifact@v4
+        with: { pattern: munki-items-*, merge-multiple: true, path: items }
+        continue-on-error: true
+      - name: Compare on every installer item the .munki recipes imported
+        run: |
+          if [ -d items ]; then python3 ci/munki_compare.py --items-dir items --summary "$GITHUB_STEP_SUMMARY"; fi
+      - name: Compare on fixed inputs and options
         run: |
           python3 ci/munki_compare.py \
             inputs/Firefox.dmg \

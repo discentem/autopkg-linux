@@ -2,8 +2,8 @@ import gzip, os, stat, sys, tempfile, unittest, zlib
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import fixtures as F
-from pkgtools import XarArchive, XarError, expand_flat_pkg, extract_payload, PayloadError
-from pkgtools.cpio import extract_cpio, CpioError
+from linuxpkgtools import XarArchive, XarError, expand_flat_pkg, extract_payload, PayloadError
+from linuxpkgtools.cpio import extract_cpio, CpioError
 import io
 
 
@@ -100,6 +100,19 @@ class T(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(d2, "App.pkg/Payload")))
         self.assertTrue(os.path.isfile(os.path.join(d2, "App.pkg/Scripts")))
 
+
+
+class XarOrder(unittest.TestCase):
+    def test_entries_listed_in_id_order_even_if_the_toc_is_stored_reversed(self):
+        """`xar -tf` lists by file id (productbuild stores the TOC reversed); found by comparing with Munki 7.4.2."""
+        tree = {"core.pkg": {"Bom": b"b", "PackageInfo": b"<pkg-info/>"}, "admin.pkg": {"PackageInfo": b"<pkg-info/>"},
+                "Distribution": b"<installer-gui-script/>"}
+        want = ["core.pkg", "core.pkg/Bom", "core.pkg/PackageInfo", "admin.pkg", "admin.pkg/PackageInfo", "Distribution"]
+        for reverse in (False, True):
+            with tempfile.NamedTemporaryFile(suffix=".pkg") as f:
+                f.write(F.xar(tree, reverse_toc=reverse)); f.flush()
+                with XarArchive(f.name) as x:
+                    self.assertEqual(x.names(), want, f"reverse_toc={reverse}")
 
 if __name__ == "__main__":
     unittest.main()

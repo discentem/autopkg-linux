@@ -1,7 +1,7 @@
 import os, stat, sys, tempfile, unittest, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT]
-from pkgtools.zipextract import ZipExtractError, extract_zip
+from linuxpkgtools.zipextract import ZipExtractError, extract_zip
 
 
 def add(z, name, data=b"", mode=0o100644, symlink=None):

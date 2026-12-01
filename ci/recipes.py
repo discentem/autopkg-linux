@@ -14,7 +14,7 @@ Each recipe is classified as one of:
 import argparse, concurrent.futures as cf, glob, hashlib, json, os, plistlib, re, shutil, subprocess, sys, time
 
 # Processors we know cannot work here (checked statically over the recipe's whole parent chain).
-MAKECATALOGS = "/usr/local/munki/makecatalogs"   # Munki's own Linux build, installed by the workflow
+MAKECATALOGS = os.environ.get("MUNKI_MAKECATALOGS", "/usr/local/munki/makecatalogs")   # Munki's own Linux build, installed by the workflow
 UNSUPPORTED_PROCESSORS = {
     "Installer": "installs onto the running macOS system",
     "InstallFromDMG": "installs onto the running macOS system",
@@ -125,7 +125,8 @@ def sha256_file(path):
 
 def run_one(name, info, a):
     work = os.path.join(a.work, name)
-    cache = os.path.join(work, "cache")
+    # --cache-root keeps downloads between runs, so two implementations can be compared on exactly the same files
+    cache = os.path.join(a.cache_root, name) if a.cache_root else os.path.join(work, "cache")
     os.makedirs(cache, exist_ok=True)
     prefs = os.path.join(work, "prefs.json")
     munki_repo = os.path.join(work, "munki_repo")  # empty throwaway repo for the .munki recipes
@@ -138,9 +139,7 @@ def run_one(name, info, a):
     env = dict(os.environ)
     env.update(PYTHONPATH=os.pathsep.join([os.path.abspath(a.repo), os.path.join(os.path.abspath(a.autopkg), "Code")]),
                AUTOPKG_RCODESIGN=os.path.abspath(a.rcodesign), AUTOPKG_RECIPE_MAP_PATH=os.path.abspath(a.recipe_map),
-               HOME=os.path.abspath(work),
-               # explicit, not a fallback: Munki 7 has no Linux makepkginfo yet, so these runs use the pkgtools one
-               AUTOPKG_MAKEPKGINFO=os.environ.get("AUTOPKG_MAKEPKGINFO", "pkgtools"))
+               HOME=os.path.abspath(work))
     cmd = [sys.executable, os.path.join(os.path.abspath(a.autopkg), "Code", "autopkg"), "run", "-v", "--prefs", prefs, name]
     t = time.time()
     attempts = 2
@@ -190,7 +189,7 @@ def run_one(name, info, a):
             os.makedirs(os.path.join(a.collect, name), exist_ok=True)
             shutil.copy2(f, os.path.join(a.collect, name, os.path.basename(f)))
     if a.collect_munki and res["status"] == "pass" and name.endswith(".munki"):
-        # the installer items this recipe imported, for ci/munki_compare.py on macOS (size-capped: artifacts are not free)
+        # the installer items this recipe imported, for comparing against Munki's own tool on macOS (size-capped: artifacts are not free)
         for f in glob.glob(os.path.join(munki_repo, "pkgs", "**", "*"), recursive=True):
             if os.path.isfile(f) and os.path.getsize(f) <= a.max_item_mb * 1024 * 1024:
                 os.makedirs(os.path.join(a.collect_munki, name), exist_ok=True)
@@ -291,7 +290,7 @@ def main():
     r.add_argument("--recipes", required=True); r.add_argument("--autopkg", required=True); r.add_argument("--rcodesign", required=True)
     r.add_argument("--work", required=True); r.add_argument("--out", required=True); r.add_argument("--repo")
     r.add_argument("--only"); r.add_argument("--shard"); r.add_argument("--jobs", type=int, default=4)
-    r.add_argument("--timeout", type=int, default=900); r.add_argument("--keep", action="store_true"); r.add_argument("--collect", help="copy packages built by passing .pkg recipes here"); r.add_argument("--collect-munki", help="copy the installer items imported by passing .munki recipes here"); r.add_argument("--max-item-mb", type=int, default=300); r.add_argument("--list-only", action="store_true")
+    r.add_argument("--timeout", type=int, default=900); r.add_argument("--keep", action="store_true"); r.add_argument("--collect", help="copy packages built by passing .pkg recipes here"); r.add_argument("--collect-munki", help="copy the installer items imported by passing .munki recipes here"); r.add_argument("--max-item-mb", type=int, default=300); r.add_argument("--cache-root", help="keep each recipe's AutoPkg cache (downloads) here, reusable by another run"); r.add_argument("--list-only", action="store_true")
     q = sub.add_parser("report")
     q.add_argument("--results", nargs="+", required=True); q.add_argument("--expected", required=True)
     q.add_argument("--update", action="store_true"); q.add_argument("--summary")

@@ -1,8 +1,8 @@
 import glob, os, sys, unittest
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT]
-from pkgtools.dmgcache import MountCache
-from pkgtools.hfsplus import HfsPlusVolume
+from linuxpkgtools.dmgcache import MountCache
+from linuxpkgtools.hfsplus import HfsPlusVolume
 
 GE = glob.glob(os.path.join(ROOT, "work/cache/com.github.autopkg.pkg.google-earth/downloads/GoogleEarth.dmg"))
 FF = os.path.join(ROOT, "work/apps/dl/Firefox.dmg")

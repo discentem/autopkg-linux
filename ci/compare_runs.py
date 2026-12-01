@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare what the same recipes produced on two operating systems (macOS = stock AutoPkg + real Munki, Linux = the patched
-AutoPkg + pkgtools + the Swift makepkginfo). macOS is the reference.
+AutoPkg + linuxpkgtools + the Swift makepkginfo). macOS is the reference.
 
 usage: compare_runs.py --a DIR --b DIR [--label-a macOS] [--label-b Linux] [--summary FILE]
 Each DIR holds results.json (merged output of `recipes.py run --out`) and pkginfo/<Recipe>/*.plist (from `--collect`).
@@ -16,8 +16,28 @@ Per recipe:
 """
 import argparse, json, os, plistlib, sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import munki_compare
+IGNORED = {"_metadata"}
+LABEL_A, LABEL_B = "macOS", "Linux"
+
+
+def diff(a, b, path=""):
+    out = []
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if not path and k in IGNORED:
+                continue
+            if k not in a:
+                out.append(f"{path}/{k}: only in {LABEL_B}: {b[k]!r}"[:300])
+            elif k not in b:
+                out.append(f"{path}/{k}: only in {LABEL_A}: {a[k]!r}"[:300])
+            else:
+                out += diff(a[k], b[k], f"{path}/{k}")
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for i, (x, y) in enumerate(zip(a, b)):
+            out += diff(x, y, f"{path}[{i}]")
+    elif a != b:
+        out.append(f"{path}: {LABEL_A}={a!r} {LABEL_B}={b!r}"[:300])
+    return out
 
 
 def load(directory):
@@ -39,7 +59,8 @@ def main():
     ap.add_argument("--label-a", default="macOS"); ap.add_argument("--label-b", default="Linux")
     ap.add_argument("--summary")
     o = ap.parse_args()
-    munki_compare.REAL_LABEL, munki_compare.MINE_LABEL = o.label_a, o.label_b
+    global LABEL_A, LABEL_B
+    LABEL_A, LABEL_B = o.label_a, o.label_b
     ra, pa = load(o.a)
     rb, pb = load(o.b)
     rows, bad = [], 0
@@ -62,8 +83,8 @@ def main():
         elif sa != "pass":
             rows.append(("BOTH-FAIL", name, [f"{o.label_a}: {sa}; {o.label_b}: {sb}"]))
         elif a.get("downloads") != b.get("downloads"):
-            diff = sorted(set(a.get("downloads", {}).items()) ^ set(b.get("downloads", {}).items()))
-            rows.append(("INCONCLUSIVE", name, [f"different downloads: {[k for k, _ in diff][:4]}"]))
+            changed = sorted(set(a.get("downloads", {}).items()) ^ set(b.get("downloads", {}).items()))
+            rows.append(("INCONCLUSIVE", name, [f"different downloads: {[k for k, _ in changed][:4]}"]))
         else:
             details = []
             for fname in sorted(set(pa.get(name, {})) | set(pb.get(name, {}))):
@@ -71,7 +92,7 @@ def main():
                 if x is None or y is None:
                     details.append(f"{fname}: only on {o.label_b if x is None else o.label_a}")
                 else:
-                    details += [f"{fname}{d}" for d in munki_compare.diff(x, y)]
+                    details += [f"{fname}{d}" for d in diff(x, y)]
             rows.append(("DIFFERS" if details else "MATCH", name, details))
             bad += bool(details)
     counts = {}

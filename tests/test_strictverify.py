@@ -1,10 +1,10 @@
 import glob, os, shutil, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT, HERE]
-from pkgtools.strictverify import strict_verify
+from linuxpkgtools.strictverify import strict_verify
 import fixtures as F
 
-RC = os.environ.get("AUTOPKG_RCODESIGN") or os.path.join(ROOT, "work/rust/target/release/rcodesign")
+RC = os.environ.get("AUTOPKG_RCODESIGN") or os.path.join(ROOT, "work/rust/target3/release/rcodesign")
 CHROME = os.path.join(ROOT, "work/cache/com.github.autopkg.pkg.googlechromepkg/downloads/GoogleChrome.pkg")
 FIREFOX = os.path.join(ROOT, "work/apps/ff/Firefox.app")
 have_rc = os.path.exists(RC)

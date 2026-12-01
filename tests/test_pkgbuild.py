@@ -1,9 +1,9 @@
 import os, plistlib, shutil, stat, subprocess, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT]
-from pkgtools import XarArchive, expand_flat_pkg, extract_payload
-from pkgtools import bom
-from pkgtools.pkgbuild import PkgBuildError, build_component_pkg, build_from_request, flatten_dir, parse_pkgbuild_args
+from linuxpkgtools import XarArchive, expand_flat_pkg, extract_payload
+from linuxpkgtools import bom
+from linuxpkgtools.pkgbuild import PkgBuildError, build_component_pkg, build_from_request, flatten_dir, parse_pkgbuild_args
 
 CHROME_PKG = os.path.join(ROOT, "work/pkgb/chrome.pkg")
 

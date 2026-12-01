@@ -31,7 +31,6 @@ env:
   FORK_RCODESIGN_SHA: 691f4524fd431a9588cf2d39a8dab2b42a758f4b
   MUNKI_TAG: v7.4.2
   CROSS_OS_RECIPES: ^(Firefox|GoogleChrome|GoogleChromePkg|Handbrake|Spotify|Dropbox|Thunderbird|OmniFocus4)\.(munki|download)$
-  MUNKI_SWIFT_RECIPES: ^(Firefox|GoogleChrome|GoogleChromePkg|Handbrake|Spotify|Dropbox|Thunderbird|OmniFocus4)\.munki$
   MUNKI_FORK_REF: c653719fd44e6e803753266291d8b6e3522432a3   # discentem/munki branch linux-makepkginfo (the Swift port, stacked PRs)
   PYTHON_DEPS: appdirs pyyaml packaging certifi requests lxml lzfse
 
@@ -72,7 +71,7 @@ jobs:
 
   recipes:
     name: Recipes (shard ${{ matrix.shard }}/${{ matrix.shards }})
-    needs: [rcodesign]
+    needs: [rcodesign, munki-swift-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -90,12 +89,19 @@ jobs:
         with: { python-version: "3.12" }
       - uses: actions/download-artifact@v4
         with: { name: rcodesign, path: bin }
+      - uses: actions/download-artifact@v4
+        with: { name: munki-makepkginfo-linux, path: munki-bundle }
       - name: Prepare
         run: |
           chmod +x bin/rcodesign
           pip install $PYTHON_DEPS
           git -C src/autopkg apply "$GITHUB_WORKSPACE/patches/0001-linux-processors.patch"
-          openssl version   # not used for verification any more; just for the log
+      - name: Munki's makepkginfo (the Swift port from the fork) where AutoPkg looks for it
+        run: |
+          sudo install -d /usr/local/munki
+          sudo cp -r munki-bundle/. /usr/local/munki/
+          sudo chmod +x /usr/local/munki/makepkginfo
+          /usr/local/munki/makepkginfo --version
       - name: Munki's makecatalogs (the Linux build from Munki's release)
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
@@ -119,7 +125,7 @@ jobs:
             --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
             --work "$RUNNER_TEMP/work" --out results-${{ matrix.shard }}.json \
             --only '${{ steps.which.outputs.only }}' --shard ${{ matrix.shard }}/${{ matrix.shards }} \
-            --jobs 4 --timeout 900 --collect "$RUNNER_TEMP/built" --collect-munki "$RUNNER_TEMP/munki-items"
+            --jobs 4 --timeout 900 --collect "$RUNNER_TEMP/built"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -128,14 +134,6 @@ jobs:
             results-${{ matrix.shard }}.json
             ${{ runner.temp }}/work/logs
           if-no-files-found: warn
-      # Installer items the .munki recipes imported, for the macOS makepkginfo comparison (kept one day)
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: munki-items-${{ matrix.shard }}
-          path: ${{ runner.temp }}/munki-items
-          retention-days: 1
-          if-no-files-found: ignore
       # Packages this shard built, for the macOS validation job (only PR/push smoke runs: they are few and small)
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -172,54 +170,14 @@ jobs:
       - name: pkgutil --expand-full, lsbom, installer, codesign
         run: sh ci/mac_validate.sh built
 
-  munki-compare:
-    name: pkgtools.makepkginfo vs Munki's own makepkginfo (macOS)
-    needs: [recipes]
-    if: always()
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Install Munki (release package from github.com/munki/munki)
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          mkdir -p munki-dl && gh release download --repo munki/munki --pattern 'munkitools-*.pkg' --dir munki-dl
-          pkgutil --check-signature munki-dl/munkitools-*.pkg | head -5
-          sudo installer -pkg munki-dl/munkitools-*.pkg -target /
-          /usr/local/munki/makepkginfo --version
-      - name: Fetch inputs (downloaded files are only read, never run)
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          mkdir -p inputs
-          curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
-          curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
-          gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
-          ls -la inputs
-      - uses: actions/download-artifact@v4
-        with: { pattern: munki-items-*, merge-multiple: true, path: items }
-        continue-on-error: true
-      - name: Compare on every installer item the .munki recipes imported
-        run: |
-          if [ -d items ]; then python3 ci/munki_compare.py --items-dir items --summary "$GITHUB_STEP_SUMMARY"; fi
-      - name: Compare on fixed inputs and options
-        run: |
-          python3 ci/munki_compare.py \
-            inputs/Firefox.dmg \
-            inputs/GoogleChrome.pkg \
-            inputs/HandBrake-*.dmg \
-            "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla" \
-            "inputs/GoogleChrome.pkg::--uninstall_method=removepackages,--RestartAction=RequireRestart" \
-            "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"
-
   autopkg-tests:
-    name: AutoPkg's own tests with the patch (${{ matrix.os }}, ${{ matrix.pkgtools }} pkgtools)
+    name: AutoPkg's own tests with the patch (${{ matrix.os }}, ${{ matrix.linuxpkgtools }} linuxpkgtools)
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        # upstream AutoPkg has no pkgtools, so the suite must pass without it as well as with it
-        pkgtools: [without, with]
+        # upstream AutoPkg has no linuxpkgtools, so the suite must pass without it as well as with it
+        linuxpkgtools: [without, with]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -236,12 +194,12 @@ jobs:
       - name: AutoPkg's test runner (Scripts/run_tests.py)
         working-directory: src/autopkg
         env:
-          PYTHONPATH: ${{ matrix.pkgtools == 'with' && github.workspace || '' }}
+          PYTHONPATH: ${{ matrix.linuxpkgtools == 'with' && github.workspace || '' }}
         run: |
-          python -c "import importlib.util as u; print('pkgtools importable:', u.find_spec('pkgtools') is not None)"
+          python -c "import importlib.util as u; print('linuxpkgtools importable:', u.find_spec('linuxpkgtools') is not None)"
           python Scripts/run_tests.py
       - name: AutoPkg's formatters on the files the patch touches (black, isort)
-        if: matrix.os == 'ubuntu-24.04' && matrix.pkgtools == 'without'
+        if: matrix.os == 'ubuntu-24.04' && matrix.linuxpkgtools == 'without'
         working-directory: src/autopkg
         run: |
           FILES=$(git diff HEAD --name-only | grep '\.py$'; git ls-files --others --exclude-standard | grep '\.py$')
@@ -253,8 +211,8 @@ jobs:
     runs-on: ubuntu-24.04
     container: swift:6.3.3   # the image Munki's own Linux workflow builds in
     steps:
-      - name: Tools for the comparison script
-        run: apt-get update -qq && apt-get install -y -qq python3 gh curl ca-certificates libxml2 >/dev/null
+      - name: Tools
+        run: apt-get update -qq && apt-get install -y -qq libxml2 >/dev/null
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with: { repository: discentem/munki, ref: "${{ env.MUNKI_FORK_REF }}", path: munki-fork }
@@ -275,27 +233,8 @@ jobs:
           name: munki-makepkginfo-linux
           path: munki-bundle
           retention-days: 1
-      - name: Fetch inputs (only read, never run)
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          mkdir -p inputs
-          curl -sSL -o inputs/GoogleChrome.pkg 'https://dl.google.com/dl/chrome/mac/universal/stable/gcem/GoogleChrome.pkg'
-          gh release download "$MUNKI_TAG" --repo munki/munki --pattern 'munkitools-*.pkg' --dir inputs
-          curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
-          gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
-      - name: "Swift port vs pkgtools (pkgtools is checked against Munki 7 on macOS in the munki-compare job)"
-        env:
-          MUNKI_MAKEPKGINFO: ${{ env.SWIFT_MAKEPKGINFO }}
-          REAL_LABEL: swift-linux
-          MINE_LABEL: pkgtools
-        run: |
-          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg inputs/Firefox.dmg inputs/HandBrake-*.dmg \
-            "inputs/GoogleChrome.pkg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64,--category=Browsers,--developer=Mozilla,--uninstall_method=removepackages" \
-            "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--unattended_install,--arch=arm64" \
-            "::-f,/etc/hosts,-f,/usr/bin,-f,/no/such/file"
-
   recipes-munki-swift:
-    name: .munki recipes with the Swift makepkginfo vs pkgtools
+    name: .munki recipes with the Swift makepkginfo (for the macOS comparison)
     needs: [rcodesign, munki-swift-linux]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -329,14 +268,7 @@ jobs:
           gh release download "$MUNKI_TAG" --repo munki/munki --pattern makecatalogs_for_linux.zip --dir munki-dl
           unzip -o -q munki-dl/makecatalogs_for_linux.zip -d munki-dl/x
           sudo install -D -m 0755 "$(find munki-dl/x -type f -name makecatalogs | head -1)" /usr/local/munki/makecatalogs
-      - name: Run the recipes with the pkgtools makepkginfo (explicit opt-in)
-        env: { AUTOPKG_MAKEPKGINFO: pkgtools }
-        run: |
-          python ci/recipes.py run --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
-            --work "$RUNNER_TEMP/work-py" --out results-py.json --only '${{ env.MUNKI_SWIFT_RECIPES }}' \
-            --jobs 3 --timeout 900 --collect "$RUNNER_TEMP/pkginfo-py"
-      - name: Run the same recipes with the Swift makepkginfo (Munki's own tool, no opt-in needed)
-        env: { AUTOPKG_MAKEPKGINFO: munki }
+      - name: Run the recipes
         run: |
           python ci/recipes.py run --recipes src/recipes --autopkg src/autopkg --rcodesign bin/rcodesign \
             --work "$RUNNER_TEMP/work-swift" --out results-swift.json --only '${{ env.CROSS_OS_RECIPES }}' \
@@ -344,19 +276,14 @@ jobs:
           mkdir -p linux-out && cp results-swift.json linux-out/results.json && cp -r "$RUNNER_TEMP/pkginfo-swift" linux-out/pkginfo
       - uses: actions/upload-artifact@v4
         with: { name: linux-recipes, path: linux-out, retention-days: 1 }
-      - name: The pkginfo each produced must be identical
-        run: |
-          python ci/compare_pkginfo_dirs.py "$RUNNER_TEMP/pkginfo-py" "$RUNNER_TEMP/pkginfo-swift" \
-            --label-a pkgtools --label-b swift
-      - name: Both runs passed
+      - name: The recipes passed
         run: |
           python - <<'PY'
           import json
-          for f in ("results-py.json", "results-swift.json"):
-              d = json.load(open(f)); d = d.get("results", d)
-              bad = {k: v["status"] for k, v in d.items() if v["status"] != "pass"}
-              print(f, len(d), "recipes;", "all passed" if not bad else f"NOT passing: {bad}")
-              assert d and not bad
+          d = json.load(open("results-swift.json")); d = d.get("results", d)
+          bad = {k: v["status"] for k, v in d.items() if v["status"] != "pass"}
+          print(len(d), "recipes;", "all passed" if not bad else f"NOT passing: {bad}")
+          assert d and not bad
           PY
 
   recipes-macos:
@@ -435,11 +362,7 @@ jobs:
           curl -sSL -o inputs/Firefox.dmg 'https://download.mozilla.org/?product=firefox-latest-ssl&os=osx&lang=en-US'
           gh release download --repo HandBrake/HandBrake --pattern 'HandBrake-*.dmg' --dir inputs
       - name: "Swift port (this branch) vs Munki 7 release"
-        env:
-          MINE_CMD: ${{ env.SWIFT_MAKEPKGINFO }}
-          REAL_LABEL: munki-7-release
-          MINE_LABEL: swift-fork
         run: |
-          python3 ci/munki_compare.py inputs/GoogleChrome.pkg inputs/munkitools-*.pkg inputs/Firefox.dmg inputs/HandBrake-*.dmg \
+          python3 ci/compare_tools.py /usr/local/munki/makepkginfo "$SWIFT_MAKEPKGINFO" inputs/GoogleChrome.pkg inputs/munkitools-*.pkg inputs/Firefox.dmg inputs/HandBrake-*.dmg \
             "inputs/Firefox.dmg::--name=Foo,--displayname=Fire Fox,-c,production,--minimum_os_version=11.0,--unattended_install,--autoremove,--arch=arm64" \
             "::-f,/System/Applications/Calculator.app,-f,/etc/hosts,-f,/System/Library/CoreServices/SystemVersion.plist,-f,/no/such/file"

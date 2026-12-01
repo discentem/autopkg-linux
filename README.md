@@ -3,11 +3,11 @@
 Experiments in running AutoPkg on Linux. See `ANALYSIS.md` for the research and plan.
 
 ## Phase 1 status
-- `pkgtools/`: stdlib-only xar reader (checksum-verified), cpio (odc/newc) extractor, payload
+- `linuxpkgtools/`: stdlib-only xar reader (checksum-verified), cpio (odc/newc) extractor, payload
   unwrapping (gzip/bzip2/xz/pbzx/bare), and `expand_flat_pkg` (pkgutil --expand / xar -x equivalent).
   Extraction refuses path traversal, refuses writing through symlinks, drops setuid/setgid.
 - `patches/0001-linux-flatpkg-payload.patch`: makes the real `FlatPkgUnpacker` and `PkgPayloadUnpacker`
-  use `pkgtools` when not on macOS. Apply inside a checkout of autopkg/autopkg (`git apply`).
+  use `linuxpkgtools` when not on macOS. Apply inside a checkout of autopkg/autopkg (`git apply`).
 - Not done: `PkgExtractor` (bundle .pkg + Archive.pax.gz), `Unarchiver` (ditto), DMG mounting,
   Apple Archive (AA01) payloads (raises a clear error), pkg creation, signature verification.
 
@@ -25,7 +25,7 @@ Works on Linux with the patch in `patches/0001-linux-processors.patch` (apply in
 
 - DMG: pure-Python UDIF (raw/zlib/bzip2 chunks) + HFS+ reader. "Mounting" = extracting to a temp dir, deleted on unmount.
   Not supported (clear errors): APFS volumes, LZFSE/ADC chunks, HFS+ transparent compression, resource forks/xattrs.
-- Signature verification (pkgs and apps) is all in Rust: `rcodesign verify-strict` in the fork. `pkgtools/strictverify.py` is a
+- Signature verification (pkgs and apps) is all in Rust: `rcodesign verify-strict` in the fork. `linuxpkgtools/strictverify.py` is a
   thin wrapper that runs it and parses its JSON; there is no Python or OpenSSL cryptography any more. Authority names come out in
   the same format as `pkgutil --check-signature`. Trust model and gaps: `rcodesign-fork/FORK-NOTES.md`.
 - `.app` signature verification: via the `rcodesign verify-strict` fork in `rcodesign-fork/` (local git repo, branch `verify-strict`,
@@ -71,9 +71,9 @@ except a handful of encoding-only bytes listed in FORK-NOTES. Still Python (by d
 The pkg RSA signature is now verified too (it is Apple's standard form with the checksum as the digest; upstream's checker double-hashes it).
 
 ## DMGs (2026-11-29)
-`pkgtools/dmgcache.py` extracts each DMG once per process, and only the in-image paths recipes ask for (they are learned from
+`linuxpkgtools/dmgcache.py` extracts each DMG once per process, and only the in-image paths recipes ask for (they are learned from
 `parsePathForDMG()` and extended on demand by `path_in_mount()`; processors that use a mount point directly get a full extraction).
-Case-insensitive globbing (`pkgtools/pathutil.py`) stands in for macOS's case-insensitive volumes. LZFSE works through the optional
+Case-insensitive globbing (`linuxpkgtools/pathutil.py`) stands in for macOS's case-insensitive volumes. LZFSE works through the optional
 `lzfse` wheel (Notion's 491 MB image: 202 MB/s). Rust was not needed for speed. APFS images still fail with a clear message.
 
 ## CI
@@ -84,7 +84,7 @@ that is expected to pass and no longer does fails the job. The workflow itself h
 its script runs locally); the first run may need small fixes.
 
 ## Building packages on Linux (2026-11-29)
-`pkgtools/pkgbuild.py` (+ `bom.py`, `xarwrite.py`) is the stand-in for `autopkgserver` + `pkgbuild` + `pkgutil --flatten`:
+`linuxpkgtools/pkgbuild.py` (+ `bom.py`, `xarwrite.py`) is the stand-in for `autopkgserver` + `pkgbuild` + `pkgutil --flatten`:
 `PkgCreator`, `AppPkgCreator` and `FlatPkgPacker` build unsigned flat component packages in-process (no root: ownership is
 recorded in the archive, never applied). Real recipes that build installers now pass unmodified: `Firefox.pkg`, `GoogleChrome.pkg`,
 `Handbrake.pkg`, `Dropbox.pkg`.
@@ -107,27 +107,22 @@ How it was checked, and what was NOT:
 
 ## Munki recipes (`.munki`) on Linux
 
-The Munki processors need two external tools. Munki 7 is Swift, but on `main` only `makecatalogs` builds for Linux
-(`Package.swift` excludes `makepkginfo`/`munkiimport`, which call `/usr/sbin/pkgutil` and `/usr/bin/hdiutil`), so:
+The Munki processors need two external tools, and the Munki processors themselves are stock AutoPkg. Munki 7 is Swift, but on `main`
+only `makecatalogs` builds for Linux (`Package.swift` excludes `makepkginfo`, which calls `/usr/sbin/pkgutil` and `/usr/bin/hdiutil`), so:
 
-* **`makepkginfo`: `pkgtools/makepkginfo.py` + `pkgtools/pkginfo.py`** (stdlib Python, ~700 lines), a port of the parts of Munki 7's
-  `pkginfolib.swift`/`pkgutils.swift` that the processors use: flat-package receipts/version/min-OS from `PackageInfo`/`Distribution`,
-  drag-and-drop DMGs (`copy_from_dmg`, `installs` items with version comparison keys, folders of apps), `-f` installs items, the
-  override/script/catalog options. Options it does not implement are rejected, not ignored. It reads DMGs with the same once-per-run
-  cache as the other processors. Which `makepkginfo` runs is an explicit choice, never a silent substitution:
-  `MunkiImporter`/`MunkiInstallsItemsCreator`/`MunkiInfoCreator` run `/usr/local/munki/makepkginfo` (if it is missing that is the ordinary
-  "no such file" error). Setting `AUTOPKG_MAKEPKGINFO=pkgtools` opts in to this implementation: the processors still call `subprocess.Popen`,
-  on the command `pkgtools.makepkginfo.command()` returns (this module run by the current Python), and its stderr says so. The CI harness sets it.
+* **`makepkginfo`: the Swift port in the fork** (`discentem/munki`, branch `linux-makepkginfo`, a stack of small PRs meant for upstream):
+  `MUNKI_TOOL=makepkginfo swift build -c release` builds it on Linux, and AutoPkg runs it at `/usr/local/munki/makepkginfo` like the
+  real one. It reads flat packages (xar with zlib/bzip2/xz members) and disk images (UDIF/HFS+) in Swift, with no `pkgutil`/`hdiutil`.
+  This repo used to carry a Python reimplementation; it was removed after the Swift tool produced identical pkginfo on all 39 light
+  and 12 Microsoft `.munki` recipes, and after a real macOS + Munki 7.4.2 run matched the Linux run on all 39 (`ci/compare_runs.py`).
 * **`makecatalogs`: Munki's own Linux build**, the `makecatalogs_for_linux.zip` asset of Munki's releases, installed at
   `/usr/local/munki/makecatalogs`. `MakeCatalogs.munki` then runs unmodified. CI runs it on every `.munki` repo it produced and
   fails if the catalog does not list the imported item.
 * `MunkiPkginfoMerger`, `MunkiOptionalReceiptEditor` and `MunkiCatalogBuilder` were pure Python (or no-ops) and were wrongly listed
   as unsupported; `MunkiSetDefaultCatalog` has no macOS preferences to read and keeps the pkginfo's catalogs.
 
-Differences from Munki's output: `_metadata` (user, date, `munki_version`, `os_version`) names this tool and Linux; the restart action
-comes from `postinstall-action`/`onConclusion` attributes instead of `installer -query RestartAction`; bundle-style (directory) packages,
-`--installer-choices-xml`, `--installer-environment` and macOS installer apps (`stage_os_installer`) are unsupported.
-`ci/munki_compare.py` (the `munki-compare` job, macOS) installs the real Munki and diffs both tools' pkginfo on the same inputs.
+`ci/compare_runs.py` compares a macOS run with a Linux run recipe by recipe (status, download hashes, pkginfo), and
+`ci/compare_tools.py` compares two `makepkginfo` executables on the same inputs (the `munki-swift-macos` job).
 
 ## Performance (measured)
 
@@ -135,7 +130,7 @@ Most of the time in these tools is decompression, which Python already does in C
 rewrite cannot remove it (expanding Chrome's 266 MB pkg: 28.6 s of 32.4 s was inside the C LZMA decoder). What helped:
 
 * pbzx payload chunks and DMG chunks are independent, and those modules release the interpreter lock, so they are decoded on a
-  thread pool (`pkgtools/_parallel.py`; `PKGTOOLS_THREADS=1` turns it off, the default is min(8, CPUs)). Chrome pkg expand: 34.8 s -> 8.0 s.
+  thread pool (`linuxpkgtools/_parallel.py`; `LINUXPKGTOOLS_THREADS=1` turns it off, the default is min(8, CPUs)). Chrome pkg expand: 34.8 s -> 8.0 s.
 * DMG files are written in the order their data sits in the image, not in catalog order (which decoded VLC's chunks 2.2 times each),
   with the next chunks decoded ahead. Firefox full extract 10.9 s -> 2.5 s; VLC 30.9 s -> 8.1 s. Output is byte-identical at any thread count (tests).
-* `makepkginfo` read a whole 580 MB app to get one Info.plist (20 s); it now reads the plist (0.9 s).
+* `makepkginfo` reads one Info.plist from a drag-and-drop app instead of extracting the whole app (580 MB: 20 s -> 0.9 s).

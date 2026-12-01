@@ -1,8 +1,8 @@
 import bz2, glob, os, plistlib, struct, sys, tempfile, unittest, zlib
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT]
-from pkgtools.udif import UdifImage, DmgError, SECTOR
-from pkgtools import extract_dmg
+from linuxpkgtools.udif import UdifImage, DmgError, SECTOR
+from linuxpkgtools import extract_dmg
 
 
 def build_udif(chunks_spec):
@@ -55,7 +55,7 @@ class T(unittest.TestCase):
 
     @unittest.skipUnless(glob.glob(os.path.join(ROOT, "work/cache/*/downloads/*.dmg")), "no downloaded real DMGs")
     def test_real_dmgs_extract_and_inner_pkgs_self_verify(self):
-        from pkgtools import XarArchive
+        from linuxpkgtools import XarArchive
         for dmg in glob.glob(os.path.join(ROOT, "work/cache/*/downloads/*.dmg")):
             with tempfile.TemporaryDirectory() as d:
                 self.assertGreater(extract_dmg(dmg, d), 0)

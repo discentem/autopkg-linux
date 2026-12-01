@@ -1,5 +1,5 @@
 diff --git a/Code/autopkglib/CodeSignatureVerifier.py b/Code/autopkglib/CodeSignatureVerifier.py
-index 525c820..c3c8b3b 100755
+index 525c820..254403b 100755
 --- a/Code/autopkglib/CodeSignatureVerifier.py
 +++ b/Code/autopkglib/CodeSignatureVerifier.py
 @@ -20,7 +20,6 @@ import os.path
@@ -16,18 +16,18 @@ index 525c820..c3c8b3b 100755
  
 +    def check_signature_without_pkgutil(self, path):
 +        """Non-macOS: verify a flat package with `rcodesign verify-strict` (via
-+        pkgtools). Returns (valid, authority names) like pkgutil_check_signature."""
++        linuxpkgtools). Returns (valid, authority names) like pkgutil_check_signature."""
 +        if os.path.splitext(path)[1] != ".pkg":
 +            raise ProcessorError(
 +                "Only flat .pkg installer signatures can be verified on this "
 +                "platform (not .mpkg/.xip)."
 +            )
 +        try:
-+            from pkgtools.strictverify import strict_verify
++            from linuxpkgtools.strictverify import strict_verify
 +        except ImportError as err:
 +            raise ProcessorError(
 +                "Installer package signature verification on this platform "
-+                "requires the 'pkgtools' package (autopkg-linux)."
++                "requires the 'linuxpkgtools' package (autopkg-linux)."
 +            ) from err
 +        result = strict_verify(path)
 +        for line in result.findings:
@@ -68,11 +68,11 @@ index 525c820..c3c8b3b 100755
 +                    "platform."
 +                )
 +            try:
-+                from pkgtools.strictverify import strict_verify
++                from linuxpkgtools.strictverify import strict_verify
 +            except ImportError as err:
 +                raise ProcessorError(
 +                    "Application signature verification on this platform requires "
-+                    "the 'pkgtools' package (autopkg-linux)."
++                    "the 'linuxpkgtools' package (autopkg-linux)."
 +                ) from err
 +            result = strict_verify(path, requirement)
 +            for line in result.findings:
@@ -120,7 +120,7 @@ index 525c820..c3c8b3b 100755
  
 -            # Get current Darwin kernel version
 -            darwin_version = os.uname()[2]
-+            # Get current Darwin kernel version (non-macOS: pkgtools path, no limit)
++            # Get current Darwin kernel version (non-macOS: linuxpkgtools path, no limit)
 +            darwin_version = os.uname()[2] if sys.platform == "darwin" else "99.0.0"
  
              # Get the input file extension and use pkgutil
@@ -147,7 +147,7 @@ index 6bf4dbe..d37ac19 100755
                  raise ProcessorError(
                      f"Error processing path '{source_path}' with glob. "
 diff --git a/Code/autopkglib/DmgMounter.py b/Code/autopkglib/DmgMounter.py
-index d3d0a34..c69235d 100755
+index d3d0a34..0058264 100755
 --- a/Code/autopkglib/DmgMounter.py
 +++ b/Code/autopkglib/DmgMounter.py
 @@ -16,6 +16,7 @@
@@ -199,7 +199,7 @@ index d3d0a34..c69235d 100755
          super().__init__(data, infile, outfile)
          self.mounts = dict()
 +        self._dmg_hints = dict()  # non-macOS: dmg path -> in-image paths asked for
-+        self._extracted_mounts = set()  # non-macOS: directories pkgtools extracted
++        self._extracted_mounts = set()  # non-macOS: directories linuxpkgtools extracted
  
      def parsePathForDMG(self, pathname):
          """Helper method for working with paths that reference something
@@ -219,8 +219,8 @@ index d3d0a34..c69235d 100755
 +        if mount_point in self._extracted_mounts:
 +            # a disk image extracted on demand (see _extract_instead_of_mount):
 +            # make sure this path has been extracted too
-+            from pkgtools.dmgcache import CACHE
-+            from pkgtools.udif import DmgError
++            from linuxpkgtools.dmgcache import CACHE
++            from linuxpkgtools.udif import DmgError
 +
 +            try:
 +                CACHE.ensure(mount_point, validation_path)
@@ -265,12 +265,12 @@ index d3d0a34..c69235d 100755
 +        if pathname in self.mounts:
 +            raise ProcessorError(f"{pathname} is already mounted")
 +        try:
-+            from pkgtools.dmgcache import CACHE
-+            from pkgtools.udif import DmgError
++            from linuxpkgtools.dmgcache import CACHE
++            from linuxpkgtools.udif import DmgError
 +        except ImportError as err:
 +            raise ProcessorError(
 +                "Disk image support on this platform requires the "
-+                "'pkgtools' package (autopkg-linux)."
++                "'linuxpkgtools' package (autopkg-linux)."
 +            ) from err
 +        hints = self._dmg_hints.pop(pathname, None)
 +        try:
@@ -311,7 +311,7 @@ index d3d0a34..c69235d 100755
              raise ProcessorError(f"{pathname} is not mounted")
  
 +        if not is_mac():
-+            from pkgtools.dmgcache import CACHE
++            from linuxpkgtools.dmgcache import CACHE
 +
 +            CACHE.release(self.mounts[pathname])
 +            self._extracted_mounts.discard(self.mounts[pathname])
@@ -346,7 +346,7 @@ index 01a1679..60ee2ef 100755
          if len(glob_matches) < 1:
              raise ProcessorError("No matching filename found")
 diff --git a/Code/autopkglib/FlatPkgPacker.py b/Code/autopkglib/FlatPkgPacker.py
-index a90167a..a7f533e 100755
+index a90167a..6357d84 100755
 --- a/Code/autopkglib/FlatPkgPacker.py
 +++ b/Code/autopkglib/FlatPkgPacker.py
 @@ -43,10 +43,18 @@ class FlatPkgPacker(Processor):
@@ -358,11 +358,11 @@ index a90167a..a7f533e 100755
 -                "The 'pkgutil' utility is not available on this platform."
 -            )
 +            try:
-+                from pkgtools.pkgbuild import PkgBuildError, flatten_dir
++                from linuxpkgtools.pkgbuild import PkgBuildError, flatten_dir
 +            except ImportError as err:
 +                raise ProcessorError(
 +                    "Flat package packing on this platform requires the "
-+                    "'pkgtools' package (autopkg-linux)."
++                    "'linuxpkgtools' package (autopkg-linux)."
 +                ) from err
 +            try:
 +                flatten_dir(source_dir, dest_pkg)
@@ -373,7 +373,7 @@ index a90167a..a7f533e 100755
          try:
              subprocess.check_call(
 diff --git a/Code/autopkglib/FlatPkgUnpacker.py b/Code/autopkglib/FlatPkgUnpacker.py
-index 189c802..2ad29cd 100755
+index 189c802..526c568 100755
 --- a/Code/autopkglib/FlatPkgUnpacker.py
 +++ b/Code/autopkglib/FlatPkgUnpacker.py
 @@ -76,10 +76,30 @@ class FlatPkgUnpacker(DmgMounter):
@@ -386,13 +386,13 @@ index 189c802..2ad29cd 100755
 -            )
 +            # Linux/other: pure-Python replacement for pkgutil --expand / xar -x
 +            try:
-+                from pkgtools import expand_flat_pkg
-+                from pkgtools.payload import PayloadError
-+                from pkgtools.xar import XarError
++                from linuxpkgtools import expand_flat_pkg
++                from linuxpkgtools.payload import PayloadError
++                from linuxpkgtools.xar import XarError
 +            except ImportError as err:
 +                raise ProcessorError(
 +                    "Flat package unpacking on this platform requires the "
-+                    "'pkgtools' package (autopkg-linux)."
++                    "'linuxpkgtools' package (autopkg-linux)."
 +                ) from err
 +            try:
 +                expand_flat_pkg(
@@ -411,58 +411,11 @@ index 189c802..2ad29cd 100755
  
          # Create the directory if needed.
          if not os.path.exists(self.env["destination_path"]):
-diff --git a/Code/autopkglib/MunkiImporter.py b/Code/autopkglib/MunkiImporter.py
-index 6d4b7db..46a23dc 100755
---- a/Code/autopkglib/MunkiImporter.py
-+++ b/Code/autopkglib/MunkiImporter.py
-@@ -22,6 +22,15 @@ import subprocess
- from datetime import datetime
- 
- from autopkglib import Processor, ProcessorError
-+
-+try:
-+    from pkgtools.makepkginfo import command as makepkginfo_command
-+except ImportError:  # no pkgtools: Munki's own makepkginfo is run, as always
-+
-+    def makepkginfo_command(args):
-+        return args
-+
-+
- from autopkglib.munkirepolibs import fetch_repo_library
- from autopkglib.munkirepolibs.MunkiLib import MunkiLib
- 
-@@ -311,7 +320,10 @@ class MunkiImporter(Processor):
-         # Call makepkginfo.
-         try:
-             proc = subprocess.Popen(
--                args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False
-+                makepkginfo_command(args),
-+                stdout=subprocess.PIPE,
-+                stderr=subprocess.PIPE,
-+                text=False,
-             )
-             out, err_out = proc.communicate()
-         except OSError as err:
 diff --git a/Code/autopkglib/MunkiInfoCreator.py b/Code/autopkglib/MunkiInfoCreator.py
-index 3a96448..88a163e 100755
+index 3a96448..f305404 100755
 --- a/Code/autopkglib/MunkiInfoCreator.py
 +++ b/Code/autopkglib/MunkiInfoCreator.py
-@@ -24,6 +24,14 @@ import tempfile
- 
- from autopkglib import Processor, ProcessorError
- 
-+try:
-+    from pkgtools.makepkginfo import command as makepkginfo_command
-+except ImportError:  # no pkgtools: Munki's own makepkginfo is run, as always
-+
-+    def makepkginfo_command(args):
-+        return args
-+
-+
- __all__ = ["MunkiInfoCreator"]
- 
- 
-@@ -63,7 +71,10 @@ class MunkiInfoCreator(Processor):
+@@ -63,7 +63,10 @@ class MunkiInfoCreator(Processor):
              # (which is called by makepkginfo) doesn't work on network drives.
              if self.env["pkg_path"].endswith("pkg"):
                  # Create temporary directory.
@@ -474,54 +427,24 @@ index 3a96448..88a163e 100755
  
                  # Copy the pkg there
                  pkg_for_makepkginfo = os.path.join(
-@@ -83,7 +94,10 @@ class MunkiInfoCreator(Processor):
-             # Call makepkginfo.
-             try:
-                 proc = subprocess.Popen(
--                    args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False
-+                    makepkginfo_command(args),
-+                    stdout=subprocess.PIPE,
-+                    stderr=subprocess.PIPE,
-+                    text=False,
-                 )
-                 stdout, stderr = proc.communicate()
-             except OSError as err:
 diff --git a/Code/autopkglib/MunkiInstallsItemsCreator.py b/Code/autopkglib/MunkiInstallsItemsCreator.py
-index 7aaf3e3..bc21def 100755
+index 7aaf3e3..e09f241 100755
 --- a/Code/autopkglib/MunkiInstallsItemsCreator.py
 +++ b/Code/autopkglib/MunkiInstallsItemsCreator.py
-@@ -21,10 +21,19 @@ import subprocess
+@@ -19,12 +19,7 @@
+ import plistlib
+ import subprocess
  
- from autopkglib import APLooseVersion, Processor, ProcessorError, log_err
- 
-+try:
-+    from pkgtools.makepkginfo import command as makepkginfo_command
-+except ImportError:  # no pkgtools: Munki's own makepkginfo is run, as always
-+
-+    def makepkginfo_command(args):
-+        return args
-+
-+
- try:
-     from Foundation import NSDictionary
- except ImportError:
-     log_err("WARNING: Failed 'from Foundation import NSDictionary' in " + __name__)
-+    NSDictionary = dict
+-from autopkglib import APLooseVersion, Processor, ProcessorError, log_err
+-
+-try:
+-    from Foundation import NSDictionary
+-except ImportError:
+-    log_err("WARNING: Failed 'from Foundation import NSDictionary' in " + __name__)
++from autopkglib import APLooseVersion, NSDictionary, Processor, ProcessorError
  
  __all__ = ["MunkiInstallsItemsCreator"]
  
-@@ -84,7 +93,10 @@ class MunkiInstallsItemsCreator(Processor):
-         # Call makepkginfo.
-         try:
-             proc = subprocess.Popen(
--                args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=False
-+                makepkginfo_command(args),
-+                stdout=subprocess.PIPE,
-+                stderr=subprocess.PIPE,
-+                text=False,
-             )
-             out, err = proc.communicate()
-         except OSError as os_err:
 diff --git a/Code/autopkglib/MunkiSetDefaultCatalog.py b/Code/autopkglib/MunkiSetDefaultCatalog.py
 index 090c5e2..308e9ca 100755
 --- a/Code/autopkglib/MunkiSetDefaultCatalog.py
@@ -567,7 +490,7 @@ index de04fda..306a989 100755
                  raise ProcessorError(
                      f"Error processing path '{source_pkg}' with glob. "
 diff --git a/Code/autopkglib/PkgCreator.py b/Code/autopkglib/PkgCreator.py
-index bb69ad1..81fce6d 100755
+index bb69ad1..ac2defc 100755
 --- a/Code/autopkglib/PkgCreator.py
 +++ b/Code/autopkglib/PkgCreator.py
 @@ -110,10 +110,22 @@ class PkgCreator(Processor):
@@ -580,8 +503,8 @@ index bb69ad1..81fce6d 100755
 -            )
 +            # no xar(1): read PackageInfo straight out of the archive
 +            try:
-+                from pkgtools import XarArchive
-+                from pkgtools.xar import XarError
++                from linuxpkgtools import XarArchive
++                from linuxpkgtools.xar import XarError
 +
 +                with XarArchive(source_path) as xar:
 +                    data = xar.read("PackageInfo")
@@ -605,7 +528,7 @@ index bb69ad1..81fce6d 100755
 -                "Package creation is only supported on macOS. "
 -                "The 'pkgbuild' utility is not available on this platform."
 -            )
-+            # no autopkgserver/pkgbuild: packages are built in-process by pkgtools
++            # no autopkgserver/pkgbuild: packages are built in-process by linuxpkgtools
 +            self.socket = None
 +            return
  
@@ -617,10 +540,10 @@ index bb69ad1..81fce6d 100755
          """Send a packaging request to the autopkgserver"""
 +        if not is_mac():
 +            try:
-+                from pkgtools.pkgbuild import PkgBuildError, build_from_request
++                from linuxpkgtools.pkgbuild import PkgBuildError, build_from_request
 +            except ImportError as err:
 +                raise ProcessorError(
-+                    "Package creation on this platform requires the 'pkgtools' "
++                    "Package creation on this platform requires the 'linuxpkgtools' "
 +                    "package (autopkg-linux)."
 +                ) from err
 +            try:
@@ -640,7 +563,7 @@ index bb69ad1..81fce6d 100755
              self.socket.close()
          except OSError as e:
 diff --git a/Code/autopkglib/PkgPayloadUnpacker.py b/Code/autopkglib/PkgPayloadUnpacker.py
-index 138002f..537edf7 100755
+index 138002f..a9d6728 100755
 --- a/Code/autopkglib/PkgPayloadUnpacker.py
 +++ b/Code/autopkglib/PkgPayloadUnpacker.py
 @@ -20,7 +20,7 @@ import os
@@ -658,12 +581,12 @@ index 138002f..537edf7 100755
  
 +        if not is_mac():
 +            try:
-+                from pkgtools import extract_payload
-+                from pkgtools.payload import PayloadError
++                from linuxpkgtools import extract_payload
++                from linuxpkgtools.payload import PayloadError
 +            except ImportError as err:
 +                raise ProcessorError(
 +                    "Payload unpacking on this platform requires the "
-+                    "'pkgtools' package (autopkg-linux)."
++                    "'linuxpkgtools' package (autopkg-linux)."
 +                ) from err
 +            try:
 +                extract_payload(
@@ -681,7 +604,7 @@ index 138002f..537edf7 100755
          ditto_error = ""
          try:
 diff --git a/Code/autopkglib/Unarchiver.py b/Code/autopkglib/Unarchiver.py
-index 9264c86..afb5557 100755
+index 9264c86..cff8eed 100755
 --- a/Code/autopkglib/Unarchiver.py
 +++ b/Code/autopkglib/Unarchiver.py
 @@ -36,6 +36,33 @@ EXTNS = {
@@ -697,18 +620,18 @@ index 9264c86..afb5557 100755
 +    and drops file modes, which destroys macOS app bundles (a framework's
 +    Versions/Current link, executables' execute bit). On macOS the stock
 +    behaviour is kept (and ditto is the default there anyway). Elsewhere
-+    extraction needs the 'pkgtools' package and fails without it: falling back
++    extraction needs the 'linuxpkgtools' package and fails without it: falling back
 +    to zipfile would quietly produce a broken bundle."""
 +
 +    def extractall(self, path=None, members=None, pwd=None):
 +        if is_mac() or members is not None or pwd is not None:
 +            return super().extractall(path=path, members=members, pwd=pwd)
 +        try:
-+            from pkgtools.zipextract import extract_zip
++            from linuxpkgtools.zipextract import extract_zip
 +        except ImportError as err:
 +            raise ProcessorError(
 +                "Extracting zip archives with native Python on this platform "
-+                "requires the 'pkgtools' package (autopkg-linux): zipfile alone "
++                "requires the 'linuxpkgtools' package (autopkg-linux): zipfile alone "
 +                "would turn symlinks into files and drop permissions, which "
 +                "corrupts macOS app bundles."
 +            ) from err
@@ -728,7 +651,7 @@ index 9264c86..afb5557 100755
  }
  
 diff --git a/Code/tests/test_codesignatureverifier.py b/Code/tests/test_codesignatureverifier.py
-index 43e635e..32bac31 100644
+index 43e635e..55ba8ae 100644
 --- a/Code/tests/test_codesignatureverifier.py
 +++ b/Code/tests/test_codesignatureverifier.py
 @@ -16,6 +16,7 @@
@@ -746,7 +669,7 @@ index 43e635e..32bac31 100644
 -    def test_main_fails_closed_on_non_macos(self):
 -        """Verification requires macOS tools for both app and installer paths."""
 +    def test_main_does_not_refuse_up_front_off_macos(self):
-+        """Off macOS the installer path is verified by pkgtools (rcodesign), not refused outright."""
++        """Off macOS the installer path is verified by linuxpkgtools (rcodesign), not refused outright."""
          processor = CodeSignatureVerifier()
 -        processor.env = {
 -            "input_path": "/path/to/test.pkg",
@@ -778,7 +701,7 @@ index 43e635e..32bac31 100644
  
  
 +def _strict_verify_returning(**fields):
-+    """A stand-in pkgtools.strictverify whose strict_verify returns a fixed result."""
++    """A stand-in linuxpkgtools.strictverify whose strict_verify returns a fixed result."""
 +    result = types.SimpleNamespace(
 +        valid=True,
 +        kind="pkg",
@@ -789,16 +712,16 @@ index 43e635e..32bac31 100644
 +        team_id="T",
 +    )
 +    result.__dict__.update(fields)
-+    module = types.ModuleType("pkgtools.strictverify")
++    module = types.ModuleType("linuxpkgtools.strictverify")
 +    module.strict_verify = lambda path, requirement=None: result
 +    return patch.dict(
 +        sys.modules,
-+        {"pkgtools": types.ModuleType("pkgtools"), "pkgtools.strictverify": module},
++        {"linuxpkgtools": types.ModuleType("linuxpkgtools"), "linuxpkgtools.strictverify": module},
 +    )
 +
 +
 +class TestCodeSignatureVerifierWithoutMacTools(unittest.TestCase):
-+    """Off macOS verification goes to `rcodesign verify-strict` through pkgtools, and fails closed."""
++    """Off macOS verification goes to `rcodesign verify-strict` through linuxpkgtools, and fails closed."""
 +
 +    def setUp(self):
 +        self.processor = CodeSignatureVerifier()
@@ -859,17 +782,17 @@ index 43e635e..32bac31 100644
 +            with self.assertRaisesRegex(ProcessorError, "cannot be honored"):
 +                self.processor.process_code_signature("/p/Test.app")
 +
-+    def test_missing_pkgtools_fails_closed(self):
++    def test_missing_linuxpkgtools_fails_closed(self):
 +        broken = patch.dict(
-+            sys.modules, {"pkgtools": None, "pkgtools.strictverify": None}
++            sys.modules, {"linuxpkgtools": None, "linuxpkgtools.strictverify": None}
 +        )
 +        with broken:
 +            with self.assertRaisesRegex(
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
 +            ):
 +                self.processor.check_signature_without_pkgutil("/p/test.pkg")
 +            with self.assertRaisesRegex(
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
 +            ):
 +                self.processor.process_code_signature("/p/Test.app")
 +
@@ -877,7 +800,7 @@ index 43e635e..32bac31 100644
  if __name__ == "__main__":
      unittest.main()
 diff --git a/Code/tests/test_dmgmounter.py b/Code/tests/test_dmgmounter.py
-index d182c5e..c9691c5 100644
+index d182c5e..1a74771 100644
 --- a/Code/tests/test_dmgmounter.py
 +++ b/Code/tests/test_dmgmounter.py
 @@ -18,8 +18,9 @@ import os
@@ -896,7 +819,7 @@ index d182c5e..c9691c5 100644
  
  
 +class TestDmgMounterWithoutMacTools(unittest.TestCase):
-+    """Off macOS a disk image is extracted by pkgtools; the path helpers need nothing."""
++    """Off macOS a disk image is extracted by linuxpkgtools; the path helpers need nothing."""
 +
 +    def setUp(self):
 +        self.tmpdir = tempfile.mkdtemp()
@@ -942,12 +865,12 @@ index d182c5e..c9691c5 100644
 +        )
 +
 +    @patch("autopkglib.DmgMounter.is_mac", return_value=False)
-+    def test_path_in_mount_needs_no_pkgtools_for_a_directory_pkgtools_did_not_make(
++    def test_path_in_mount_needs_no_linuxpkgtools_for_a_directory_linuxpkgtools_did_not_make(
 +        self, _
 +    ):
 +        with patch.dict(
 +            sys.modules,
-+            {"pkgtools": None, "pkgtools.dmgcache": None, "pkgtools.udif": None},
++            {"linuxpkgtools": None, "linuxpkgtools.dmgcache": None, "linuxpkgtools.udif": None},
 +        ):
 +            self.assertEqual(
 +                self.processor.path_in_mount(self.tmpdir, "App/Test.app"),
@@ -957,37 +880,37 @@ index d182c5e..c9691c5 100644
 +    @patch("autopkglib.DmgMounter.is_mac", return_value=False)
 +    def test_path_in_mount_extends_an_extracted_image_on_demand(self, _):
 +        cache = MagicMock()
-+        fake = types.ModuleType("pkgtools.dmgcache")
++        fake = types.ModuleType("linuxpkgtools.dmgcache")
 +        fake.CACHE = cache
-+        udif = types.ModuleType("pkgtools.udif")
++        udif = types.ModuleType("linuxpkgtools.udif")
 +        udif.DmgError = type("DmgError", (Exception,), {})
 +        self.processor.mounts["/x.dmg"] = self.tmpdir
 +        self.processor._extracted_mounts.add(self.tmpdir)
 +        with patch.dict(
 +            sys.modules,
 +            {
-+                "pkgtools": types.ModuleType("pkgtools"),
-+                "pkgtools.dmgcache": fake,
-+                "pkgtools.udif": udif,
++                "linuxpkgtools": types.ModuleType("linuxpkgtools"),
++                "linuxpkgtools.dmgcache": fake,
++                "linuxpkgtools.udif": udif,
 +            },
 +        ):
 +            self.processor.path_in_mount(self.tmpdir, "App/Test.app")
 +        cache.ensure.assert_called_once_with(self.tmpdir, "App/Test.app")
 +
 +    @patch("autopkglib.DmgMounter.is_mac", return_value=False)
-+    def test_a_mount_pkgtools_did_not_make_never_touches_pkgtools(self, _):
++    def test_a_mount_linuxpkgtools_did_not_make_never_touches_linuxpkgtools(self, _):
 +        self.processor.mounts["/x.dmg"] = self.tmpdir  # e.g. a test double
-+        with patch.dict(sys.modules, {"pkgtools": None, "pkgtools.dmgcache": None}):
++        with patch.dict(sys.modules, {"linuxpkgtools": None, "linuxpkgtools.dmgcache": None}):
 +            self.processor.path_in_mount(self.tmpdir, "App/Test.app")
 +
 +    @patch("autopkglib.DmgMounter.is_mac", return_value=False)
-+    def test_mounting_without_pkgtools_is_an_error(self, _):
++    def test_mounting_without_linuxpkgtools_is_an_error(self, _):
 +        with patch.dict(
 +            sys.modules,
-+            {"pkgtools": None, "pkgtools.dmgcache": None, "pkgtools.udif": None},
++            {"linuxpkgtools": None, "linuxpkgtools.dmgcache": None, "linuxpkgtools.udif": None},
 +        ):
 +            with self.assertRaisesRegex(
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
 +            ):
 +                self.processor.mount("/tmp/x.dmg")
 +
@@ -1037,7 +960,7 @@ index a3e95d5..e7b1a70 100644
  if __name__ == "__main__":
      unittest.main()
 diff --git a/Code/tests/test_flatpkgpacker.py b/Code/tests/test_flatpkgpacker.py
-index f27830d..465b303 100644
+index f27830d..b9b9fb4 100644
 --- a/Code/tests/test_flatpkgpacker.py
 +++ b/Code/tests/test_flatpkgpacker.py
 @@ -16,8 +16,10 @@
@@ -1056,10 +979,10 @@ index f27830d..465b303 100644
  flatpkgpacker = importlib.import_module("autopkglib.FlatPkgPacker")
  
  
-+def _fake_pkgtools(**modules):
-+    """Stand-ins for pkgtools submodules, so the off-macOS code paths are tested without pkgtools installed.
++def _fake_linuxpkgtools(**modules):
++    """Stand-ins for linuxpkgtools submodules, so the off-macOS code paths are tested without linuxpkgtools installed.
 +
-+    _fake_pkgtools(**{"pkgtools": {"extract_payload": fn}, "pkgtools.payload": {"PayloadError": Err}})
++    _fake_linuxpkgtools(**{"linuxpkgtools": {"extract_payload": fn}, "linuxpkgtools.payload": {"PayloadError": Err}})
 +    """
 +    fakes = {}
 +    for name, attrs in modules.items():
@@ -1070,23 +993,23 @@ index f27830d..465b303 100644
 +    return patch.dict(sys.modules, fakes)
 +
 +
-+def _without_pkgtools():
-+    """Make `import pkgtools...` fail, as on a machine without the package."""
++def _without_linuxpkgtools():
++    """Make `import linuxpkgtools...` fail, as on a machine without the package."""
 +    return patch.dict(
 +        sys.modules,
 +        {
-+            "pkgtools": None,
-+            "pkgtools.payload": None,
-+            "pkgtools.pkgbuild": None,
-+            "pkgtools.strictverify": None,
-+            "pkgtools.xar": None,
++            "linuxpkgtools": None,
++            "linuxpkgtools.payload": None,
++            "linuxpkgtools.pkgbuild": None,
++            "linuxpkgtools.strictverify": None,
++            "linuxpkgtools.xar": None,
 +        },
 +    )
 +
 +
  class TestFlatPkgPacker(unittest.TestCase):
 -    def test_flatten_raises_on_non_mac(self):
-+    def test_flatten_off_mac_uses_pkgtools_not_pkgutil(self):
++    def test_flatten_off_mac_uses_linuxpkgtools_not_pkgutil(self):
 +        processor = FlatPkgPacker()
 +        flatten_dir = MagicMock()
 +
@@ -1094,9 +1017,9 @@ index f27830d..465b303 100644
 +            patch("autopkglib.is_mac", return_value=False),
 +            patch.object(flatpkgpacker, "is_mac", return_value=False),
 +            patch("subprocess.Popen") as popen,
-+            _fake_pkgtools(
++            _fake_linuxpkgtools(
 +                **{
-+                    "pkgtools.pkgbuild": {
++                    "linuxpkgtools.pkgbuild": {
 +                        "flatten_dir": flatten_dir,
 +                        "PkgBuildError": Exception,
 +                    }
@@ -1117,9 +1040,9 @@ index f27830d..465b303 100644
 +        with (
 +            patch("autopkglib.is_mac", return_value=False),
 +            patch.object(flatpkgpacker, "is_mac", return_value=False),
-+            _fake_pkgtools(
++            _fake_linuxpkgtools(
 +                **{
-+                    "pkgtools.pkgbuild": {
++                    "linuxpkgtools.pkgbuild": {
 +                        "flatten_dir": MagicMock(side_effect=PkgBuildError("bad dir")),
 +                        "PkgBuildError": PkgBuildError,
 +                    }
@@ -1129,23 +1052,23 @@ index f27830d..465b303 100644
 +            with self.assertRaisesRegex(ProcessorError, "bad dir"):
 +                processor.flatten("/path/to/source", "/path/to/dest.pkg")
 +
-+    def test_flatten_off_mac_without_pkgtools_is_a_clear_error(self):
++    def test_flatten_off_mac_without_linuxpkgtools_is_a_clear_error(self):
          processor = FlatPkgPacker()
  
          with (
              patch("autopkglib.is_mac", return_value=False),
              patch.object(flatpkgpacker, "is_mac", return_value=False),
-+            _without_pkgtools(),
++            _without_linuxpkgtools(),
          ):
              with self.assertRaisesRegex(
 -                ProcessorError, "Flat package packing is only supported on macOS"
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
              ):
                  processor.flatten("/path/to/source", "/path/to/dest.pkg")
  
 diff --git a/Code/tests/test_flatpkgunpacker.py b/Code/tests/test_flatpkgunpacker.py
 new file mode 100644
-index 0000000..3b8b5da
+index 0000000..6edcab6
 --- /dev/null
 +++ b/Code/tests/test_flatpkgunpacker.py
 @@ -0,0 +1,99 @@
@@ -1173,7 +1096,7 @@ index 0000000..3b8b5da
 +
 +
 +class TestFlatPkgUnpackerWithoutMacTools(unittest.TestCase):
-+    """Off macOS the package is expanded by pkgtools instead of pkgutil --expand."""
++    """Off macOS the package is expanded by linuxpkgtools instead of pkgutil --expand."""
 +
 +    def setUp(self):
 +        patcher = patch("autopkglib.FlatPkgUnpacker.is_mac", return_value=False)
@@ -1194,11 +1117,11 @@ index 0000000..3b8b5da
 +            patch.dict(
 +                sys.modules,
 +                {
-+                    "pkgtools": types.SimpleNamespace(expand_flat_pkg=expand),
-+                    "pkgtools.payload": types.SimpleNamespace(
++                    "linuxpkgtools": types.SimpleNamespace(expand_flat_pkg=expand),
++                    "linuxpkgtools.payload": types.SimpleNamespace(
 +                        PayloadError=PayloadError
 +                    ),
-+                    "pkgtools.xar": types.SimpleNamespace(XarError=XarError),
++                    "linuxpkgtools.xar": types.SimpleNamespace(XarError=XarError),
 +                },
 +            ),
 +            XarError,
@@ -1208,7 +1131,7 @@ index 0000000..3b8b5da
 +        # `main` is not used: it mounts disk images. The off-macOS expansion lives in unpack_flat_pkg.
 +        self.processor.unpack_flat_pkg()
 +
-+    def test_expands_with_pkgtools_and_never_runs_pkgutil(self):
++    def test_expands_with_linuxpkgtools_and_never_runs_pkgutil(self):
 +        expand = MagicMock()
 +        fakes, _ = self._fakes(expand)
 +        with fakes, patch("subprocess.Popen") as popen:
@@ -1235,78 +1158,79 @@ index 0000000..3b8b5da
 +            with self.assertRaisesRegex(ProcessorError, "disk full"):
 +                self._run()
 +
-+    def test_missing_pkgtools_is_a_clear_error(self):
++    def test_missing_linuxpkgtools_is_a_clear_error(self):
 +        with patch.dict(
 +            sys.modules,
-+            {"pkgtools": None, "pkgtools.payload": None, "pkgtools.xar": None},
++            {"linuxpkgtools": None, "linuxpkgtools.payload": None, "linuxpkgtools.xar": None},
 +        ):
 +            with self.assertRaisesRegex(
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
 +            ):
 +                self._run()
 +
 +
 +if __name__ == "__main__":
 +    unittest.main()
+diff --git a/Code/tests/test_munkiinfocreator.py b/Code/tests/test_munkiinfocreator.py
+index d56267a..392ebe1 100644
+--- a/Code/tests/test_munkiinfocreator.py
++++ b/Code/tests/test_munkiinfocreator.py
+@@ -47,6 +47,22 @@ class TestMunkiInfoCreator(unittest.TestCase):
+ 
+         self.assertEqual(self.processor.env["munki_info"]["name"], "Test")
+ 
++    def test_pkg_is_copied_to_private_tmp_only_where_that_exists(self):
++        """installer -query wants a local copy; /private/tmp exists on macOS only."""
++        pkginfo = plistlib.dumps({"name": "Test", "version": "1.0"})
++        self.processor.env = {"pkg_path": "/munki/repo/pkgs/Test.pkg"}
++        for exists, expected_dir in ((True, "/private/tmp"), (False, None)):
++            with (
++                self._mock_makepkginfo(pkginfo),
++                patch("os.path.isdir", return_value=exists),
++                patch("tempfile.mkdtemp", return_value="/tmp/x") as mkdtemp,
++                patch("shutil.copyfile"),
++                patch("shutil.rmtree"),
++                patch.object(self.processor, "output"),
++            ):
++                self.processor.main()
++            self.assertEqual(mkdtemp.call_args.kwargs["dir"], expected_dir)
++
+     def test_unparseable_output_raises_processor_error(self):
+         """Malformed makepkginfo output should raise ProcessorError."""
+         with self._mock_makepkginfo(b"not a plist at all"):
 diff --git a/Code/tests/test_munkiinstallsitemscreator.py b/Code/tests/test_munkiinstallsitemscreator.py
-index 7852a26..c0f9b78 100644
+index 7852a26..a0ff351 100644
 --- a/Code/tests/test_munkiinstallsitemscreator.py
 +++ b/Code/tests/test_munkiinstallsitemscreator.py
-@@ -14,6 +14,7 @@
- # See the License for the specific language governing permissions and
- # limitations under the License.
+@@ -357,6 +357,26 @@ class TestMunkiInstallsItemsCreator(unittest.TestCase):
+         installs = self.processor.env["additional_pkginfo"]["installs"]
+         self.assertEqual(installs[0]["version_comparison_key"], "CFBundleVersion")
  
-+import os
- import plistlib
- import unittest
- from tempfile import TemporaryDirectory
-@@ -552,5 +553,42 @@ class TestMunkiInstallsItemsCreator(unittest.TestCase):
-         self.assertNotIn("minimum_os_version", self.processor.env)
- 
- 
--if __name__ == "__main__":
--    unittest.main()
-+class TestMakepkginfoSelection(unittest.TestCase):
-+    """AUTOPKG_MAKEPKGINFO decides which makepkginfo runs. Munki's own tool is the default, and nothing is substituted
-+    silently; the processors keep calling subprocess.Popen so it can still be mocked."""
++    @unittest.skipIf(HAS_FOUNDATION, "only meaningful where Foundation is missing")
++    def test_version_comparison_key_dict_without_foundation(self):
++        """Where Foundation cannot be imported a plain dict works: the module
++        must still define NSDictionary for its isinstance check."""
++        self.processor.env["version_comparison_key"] = {
++            "/Applications/TestApp.app": "CFBundleShortVersionString"
++        }
 +
-+    def setUp(self):
-+        self.processor = MunkiInstallsItemsCreator()
-+        self.processor.env = {"installs_item_paths": ["/Applications/TestApp.app"]}
-+        self.proc = Mock(returncode=0)
-+        self.proc.communicate.return_value = (
-+            plistlib.dumps({"installs": [{"path": "/Applications/TestApp.app"}]}),
-+            b"",
-+        )
++        mock_output = self._create_sample_makepkginfo_output()
++        mock_proc = self._create_mock_process(returncode=0, stdout=mock_output)
 +
-+    def _run(self, **environ):
-+        with (
-+            patch.dict("os.environ", environ, clear=False),
-+            patch("subprocess.Popen", return_value=self.proc) as popen,
-+            patch.object(self.processor, "output"),
-+        ):
-+            self.processor.create_installs_items()
-+        return popen.call_args[0][0]
++        with patch("subprocess.Popen", return_value=mock_proc):
++            with patch.object(self.processor, "output"):
++                self.processor.create_installs_items()
 +
-+    def test_default_runs_munkis_tool_unchanged(self):
-+        with patch.dict("os.environ"):
-+            os.environ.pop("AUTOPKG_MAKEPKGINFO", None)
-+            args = self._run()
++        installs = self.processor.env["additional_pkginfo"]["installs"]
 +        self.assertEqual(
-+            args, ["/usr/local/munki/makepkginfo", "-f", "/Applications/TestApp.app"]
++            installs[0]["version_comparison_key"], "CFBundleShortVersionString"
 +        )
 +
-+    def test_the_processor_runs_whatever_command_the_selection_returns(self):
-+        with patch(
-+            "autopkglib.MunkiInstallsItemsCreator.makepkginfo_command",
-+            side_effect=lambda a: ["python3", "-c", "boot"] + list(a[1:]),
-+        ):
-+            args = self._run()
-+        self.assertEqual(
-+            args, ["python3", "-c", "boot", "-f", "/Applications/TestApp.app"]
-+        )
+     @unittest.skipUnless(HAS_FOUNDATION, "Foundation not available")
+     def test_version_comparison_key_dict(self):
+         """Test setting version_comparison_key as dictionary for specific paths."""
 diff --git a/Code/tests/test_pkgcreator.py b/Code/tests/test_pkgcreator.py
-index b14fa3b..5c35ee9 100644
+index b14fa3b..4f72479 100644
 --- a/Code/tests/test_pkgcreator.py
 +++ b/Code/tests/test_pkgcreator.py
 @@ -17,6 +17,7 @@
@@ -1321,10 +1245,10 @@ index b14fa3b..5c35ee9 100644
  from autopkglib.PkgCreator import PkgCreator
  
  
-+def _fake_pkgtools(**modules):
-+    """Stand-ins for pkgtools submodules, so the off-macOS code paths are tested without pkgtools installed.
++def _fake_linuxpkgtools(**modules):
++    """Stand-ins for linuxpkgtools submodules, so the off-macOS code paths are tested without linuxpkgtools installed.
 +
-+    _fake_pkgtools(**{"pkgtools": {"extract_payload": fn}, "pkgtools.payload": {"PayloadError": Err}})
++    _fake_linuxpkgtools(**{"linuxpkgtools": {"extract_payload": fn}, "linuxpkgtools.payload": {"PayloadError": Err}})
 +    """
 +    fakes = {}
 +    for name, attrs in modules.items():
@@ -1335,16 +1259,16 @@ index b14fa3b..5c35ee9 100644
 +    return patch.dict(sys.modules, fakes)
 +
 +
-+def _without_pkgtools():
-+    """Make `import pkgtools...` fail, as on a machine without the package."""
++def _without_linuxpkgtools():
++    """Make `import linuxpkgtools...` fail, as on a machine without the package."""
 +    return patch.dict(
 +        sys.modules,
 +        {
-+            "pkgtools": None,
-+            "pkgtools.payload": None,
-+            "pkgtools.pkgbuild": None,
-+            "pkgtools.strictverify": None,
-+            "pkgtools.xar": None,
++            "linuxpkgtools": None,
++            "linuxpkgtools.payload": None,
++            "linuxpkgtools.pkgbuild": None,
++            "linuxpkgtools.strictverify": None,
++            "linuxpkgtools.xar": None,
 +        },
 +    )
 +
@@ -1387,7 +1311,7 @@ index b14fa3b..5c35ee9 100644
  
  
 +class TestPkgCreatorWithoutMacTools(unittest.TestCase):
-+    """Off macOS there is no autopkgserver or pkgbuild: packages are built in-process by pkgtools."""
++    """Off macOS there is no autopkgserver or pkgbuild: packages are built in-process by linuxpkgtools."""
 +
 +    def setUp(self):
 +        patcher = patch("autopkglib.PkgCreator.is_mac", return_value=False)
@@ -1402,15 +1326,15 @@ index b14fa3b..5c35ee9 100644
 +        self.assertIsNone(self.processor.socket)
 +        self.processor.disconnect()  # nothing to close, and no error
 +
-+    def test_send_request_builds_with_pkgtools(self):
++    def test_send_request_builds_with_linuxpkgtools(self):
 +        class PkgBuildError(Exception):
 +            pass
 +
 +        build = MagicMock(return_value="/out/Test-1.0.pkg")
 +        self.processor.socket = None
-+        with _fake_pkgtools(
++        with _fake_linuxpkgtools(
 +            **{
-+                "pkgtools.pkgbuild": {
++                "linuxpkgtools.pkgbuild": {
 +                    "build_from_request": build,
 +                    "PkgBuildError": PkgBuildError,
 +                }
@@ -1426,9 +1350,9 @@ index b14fa3b..5c35ee9 100644
 +            pass
 +
 +        build = MagicMock(side_effect=PkgBuildError("pkgroot is not a directory"))
-+        with _fake_pkgtools(
++        with _fake_linuxpkgtools(
 +            **{
-+                "pkgtools.pkgbuild": {
++                "linuxpkgtools.pkgbuild": {
 +                    "build_from_request": build,
 +                    "PkgBuildError": PkgBuildError,
 +                }
@@ -1437,10 +1361,10 @@ index b14fa3b..5c35ee9 100644
 +            with self.assertRaisesRegex(ProcessorError, "pkgroot is not a directory"):
 +                self.processor.send_request({"pkgroot": "/r"})
 +
-+    def test_missing_pkgtools_is_a_clear_error(self):
-+        with _without_pkgtools():
++    def test_missing_linuxpkgtools_is_a_clear_error(self):
++        with _without_linuxpkgtools():
 +            with self.assertRaisesRegex(
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
 +            ):
 +                self.processor.send_request({"pkgroot": "/r"})
 +
@@ -1448,7 +1372,7 @@ index b14fa3b..5c35ee9 100644
  if __name__ == "__main__":
      unittest.main()
 diff --git a/Code/tests/test_pkgpayloadunpacker.py b/Code/tests/test_pkgpayloadunpacker.py
-index 1ad4a91..a99fa0a 100644
+index 1ad4a91..698327a 100644
 --- a/Code/tests/test_pkgpayloadunpacker.py
 +++ b/Code/tests/test_pkgpayloadunpacker.py
 @@ -14,6 +14,8 @@
@@ -1464,10 +1388,10 @@ index 1ad4a91..a99fa0a 100644
  from autopkglib.PkgPayloadUnpacker import PkgPayloadUnpacker
  
  
-+def _fake_pkgtools(**modules):
-+    """Stand-ins for pkgtools submodules, so the off-macOS code paths are tested without pkgtools installed.
++def _fake_linuxpkgtools(**modules):
++    """Stand-ins for linuxpkgtools submodules, so the off-macOS code paths are tested without linuxpkgtools installed.
 +
-+    _fake_pkgtools(**{"pkgtools": {"extract_payload": fn}, "pkgtools.payload": {"PayloadError": Err}})
++    _fake_linuxpkgtools(**{"linuxpkgtools": {"extract_payload": fn}, "linuxpkgtools.payload": {"PayloadError": Err}})
 +    """
 +    fakes = {}
 +    for name, attrs in modules.items():
@@ -1478,16 +1402,16 @@ index 1ad4a91..a99fa0a 100644
 +    return patch.dict(sys.modules, fakes)
 +
 +
-+def _without_pkgtools():
-+    """Make `import pkgtools...` fail, as on a machine without the package."""
++def _without_linuxpkgtools():
++    """Make `import linuxpkgtools...` fail, as on a machine without the package."""
 +    return patch.dict(
 +        sys.modules,
 +        {
-+            "pkgtools": None,
-+            "pkgtools.payload": None,
-+            "pkgtools.pkgbuild": None,
-+            "pkgtools.strictverify": None,
-+            "pkgtools.xar": None,
++            "linuxpkgtools": None,
++            "linuxpkgtools.payload": None,
++            "linuxpkgtools.pkgbuild": None,
++            "linuxpkgtools.strictverify": None,
++            "linuxpkgtools.xar": None,
 +        },
 +    )
 +
@@ -1502,7 +1426,7 @@ index 1ad4a91..a99fa0a 100644
 +    """The macOS path (ditto, then aa), exercised with mocks."""
 +
      def setUp(self):
-+        # These tests simulate macOS; without this they would take the off-macOS (pkgtools) path on a Linux runner.
++        # These tests simulate macOS; without this they would take the off-macOS (linuxpkgtools) path on a Linux runner.
 +        patcher = patch("autopkglib.PkgPayloadUnpacker.is_mac", return_value=True)
 +        patcher.start()
 +        self.addCleanup(patcher.stop)
@@ -1514,7 +1438,7 @@ index 1ad4a91..a99fa0a 100644
  
  
 +class TestPkgPayloadUnpackerWithoutMacTools(unittest.TestCase):
-+    """Off macOS the payload is unpacked by the pkgtools package instead of ditto/aa."""
++    """Off macOS the payload is unpacked by the linuxpkgtools package instead of ditto/aa."""
 +
 +    def setUp(self):
 +        patcher = patch("autopkglib.PkgPayloadUnpacker.is_mac", return_value=False)
@@ -1526,16 +1450,16 @@ index 1ad4a91..a99fa0a 100644
 +            "destination_path": "/tmp/dest",
 +        }
 +
-+    def test_uses_pkgtools_and_never_runs_ditto(self):
++    def test_uses_linuxpkgtools_and_never_runs_ditto(self):
 +        class PayloadError(Exception):
 +            pass
 +
 +        extract = MagicMock(return_value=3)
 +        with (
-+            _fake_pkgtools(
++            _fake_linuxpkgtools(
 +                **{
-+                    "pkgtools": {"extract_payload": extract},
-+                    "pkgtools.payload": {"PayloadError": PayloadError},
++                    "linuxpkgtools": {"extract_payload": extract},
++                    "linuxpkgtools.payload": {"PayloadError": PayloadError},
 +                }
 +            ),
 +            patch("subprocess.Popen") as popen,
@@ -1552,19 +1476,19 @@ index 1ad4a91..a99fa0a 100644
 +            pass
 +
 +        extract = MagicMock(side_effect=PayloadError("unrecognised payload format"))
-+        with _fake_pkgtools(
++        with _fake_linuxpkgtools(
 +            **{
-+                "pkgtools": {"extract_payload": extract},
-+                "pkgtools.payload": {"PayloadError": PayloadError},
++                "linuxpkgtools": {"extract_payload": extract},
++                "linuxpkgtools.payload": {"PayloadError": PayloadError},
 +            }
 +        ):
 +            with self.assertRaisesRegex(ProcessorError, "unrecognised payload format"):
 +                self.processor.unpack_pkg_payload()
 +
-+    def test_missing_pkgtools_is_a_clear_error_not_a_silent_fallback(self):
-+        with _without_pkgtools(), patch("subprocess.Popen") as popen:
++    def test_missing_linuxpkgtools_is_a_clear_error_not_a_silent_fallback(self):
++        with _without_linuxpkgtools(), patch("subprocess.Popen") as popen:
 +            with self.assertRaisesRegex(
-+                ProcessorError, "requires the 'pkgtools' package"
++                ProcessorError, "requires the 'linuxpkgtools' package"
 +            ):
 +                self.processor.unpack_pkg_payload()
 +        popen.assert_not_called()
@@ -1573,7 +1497,7 @@ index 1ad4a91..a99fa0a 100644
  if __name__ == "__main__":
      unittest.main()
 diff --git a/Code/tests/test_unarchiver.py b/Code/tests/test_unarchiver.py
-index 4d3bb5a..8aea476 100644
+index 4d3bb5a..56c4c0b 100644
 --- a/Code/tests/test_unarchiver.py
 +++ b/Code/tests/test_unarchiver.py
 @@ -16,8 +16,11 @@
@@ -1606,18 +1530,18 @@ index 4d3bb5a..8aea476 100644
 +            z.writestr(info, "A")
 +        return path
 +
-+    def test_zip_is_extracted_by_pkgtools_off_macos(self):
++    def test_zip_is_extracted_by_linuxpkgtools_off_macos(self):
 +        from autopkglib.Unarchiver import NATIVE_EXTRACTORS
 +
 +        calls = []
-+        fake = types.ModuleType("pkgtools.zipextract")
++        fake = types.ModuleType("linuxpkgtools.zipextract")
 +        fake.extract_zip = lambda archive, dest: calls.append((archive, dest))
 +        with (
 +            TemporaryDirectory() as d,
 +            unittest.mock.patch("autopkglib.Unarchiver.is_mac", return_value=False),
 +            unittest.mock.patch.dict(
 +                sys.modules,
-+                {"pkgtools": types.ModuleType("pkgtools"), "pkgtools.zipextract": fake},
++                {"linuxpkgtools": types.ModuleType("linuxpkgtools"), "linuxpkgtools.zipextract": fake},
 +            ),
 +        ):
 +            path = self._zip_with_symlink(d)
@@ -1642,20 +1566,20 @@ index 4d3bb5a..8aea476 100644
 +                )
 +            )
 +
-+    def test_missing_pkgtools_is_an_error_not_a_lossy_extraction(self):
++    def test_missing_linuxpkgtools_is_an_error_not_a_lossy_extraction(self):
 +        from autopkglib.Unarchiver import NATIVE_EXTRACTORS
 +
 +        with (
 +            TemporaryDirectory() as d,
 +            unittest.mock.patch("autopkglib.Unarchiver.is_mac", return_value=False),
 +            unittest.mock.patch.dict(
-+                sys.modules, {"pkgtools": None, "pkgtools.zipextract": None}
++                sys.modules, {"linuxpkgtools": None, "linuxpkgtools.zipextract": None}
 +            ),
 +        ):
 +            path = self._zip_with_symlink(d)
 +            with NATIVE_EXTRACTORS["zip"](path) as archive:
 +                with self.assertRaisesRegex(
-+                    ProcessorError, "requires the 'pkgtools' package"
++                    ProcessorError, "requires the 'linuxpkgtools' package"
 +                ):
 +                    archive.extractall(os.path.join(d, "out"))
 +            self.assertFalse(os.path.exists(os.path.join(d, "out")))

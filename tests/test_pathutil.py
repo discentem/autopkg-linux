@@ -1,6 +1,6 @@
 import os, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from pkgtools.pathutil import glob_ci
+from linuxpkgtools.pathutil import glob_ci
 
 
 class T(unittest.TestCase):

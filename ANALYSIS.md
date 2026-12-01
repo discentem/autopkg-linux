@@ -51,7 +51,7 @@ Ways it could help, from most to least realistic:
 
 ## 4. Proposed plan
 
-1. Introduce a `pkgtools` backend abstraction: `NativeMac` (current), `Linux` (our code), optional `RemoteMac`/`Darling`.
+1. Introduce a `linuxpkgtools` backend abstraction: `NativeMac` (current), `Linux` (our code), optional `RemoteMac`/`Darling`.
 2. Phase 1 (cheap, unblocks most recipes): xar read, pbzx/cpio payload, zip/tar, DMG via `7z`/`dmg2img`. Covers FlatPkgUnpacker, PkgPayloadUnpacker, PkgExtractor, Unarchiver, DmgMounter(extract mode).
 3. Phase 2: pkg creation (adopt apepkg) for PkgCreator/FlatPkgPacker; drop `autopkgserver`.
 4. Phase 3: `pkgutil --check-signature` reimplementation in Python (cryptography lib), tested against a corpus, using Darling or a Mac for golden outputs. Ship Apple root certs.

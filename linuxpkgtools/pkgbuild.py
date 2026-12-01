@@ -27,7 +27,7 @@ RE_ID = re.compile(r"^[a-z0-9]([a-z0-9 \-]*[a-z0-9])?$", re.I)
 RE_VERSION = re.compile(r"^[a-z0-9_ ]*[0-9][a-z0-9_ -]*$", re.I)
 BUNDLE_EXT = {".app", ".framework", ".plugin", ".bundle", ".kext", ".mdimporter", ".qlgenerator", ".saver", ".prefpane",
               ".component", ".vst", ".vst3", ".xpc", ".appex", ".systemextension", ".dext", ".colorpicker", ".service"}
-GENERATOR = "autopkg-linux pkgtools"
+GENERATOR = "autopkg-linux linuxpkgtools"
 
 
 class PkgBuildError(Exception):

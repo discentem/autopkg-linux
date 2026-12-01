@@ -2,8 +2,8 @@ import io, lzma, os, struct, sys, tempfile, unittest
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
 sys.path[:0] = [ROOT, HERE]
 import fixtures as F
-from pkgtools import _parallel, payload
-from pkgtools.payload import PayloadError, open_payload
+from linuxpkgtools import _parallel, payload
+from linuxpkgtools.payload import PayloadError, open_payload
 
 
 def pbzx_stream(chunks):
@@ -23,13 +23,13 @@ def read_all(blob):
 
 
 class WithThreads:
-    """Run the body with PKGTOOLS_THREADS set, restoring the environment and the shared pool afterwards."""
+    """Run the body with LINUXPKGTOOLS_THREADS set, restoring the environment and the shared pool afterwards."""
     def __init__(self, n): self.n = str(n)
     def __enter__(self):
-        self.old = os.environ.get("PKGTOOLS_THREADS"); os.environ["PKGTOOLS_THREADS"] = self.n; _parallel._pool = None
+        self.old = os.environ.get("LINUXPKGTOOLS_THREADS"); os.environ["LINUXPKGTOOLS_THREADS"] = self.n; _parallel._pool = None
     def __exit__(self, *a):
-        if self.old is None: os.environ.pop("PKGTOOLS_THREADS", None)
-        else: os.environ["PKGTOOLS_THREADS"] = self.old
+        if self.old is None: os.environ.pop("LINUXPKGTOOLS_THREADS", None)
+        else: os.environ["LINUXPKGTOOLS_THREADS"] = self.old
         _parallel._pool = None
 
 
@@ -98,7 +98,7 @@ class RealPackage(unittest.TestCase):
     @unittest.skipUnless(os.path.exists(PKG), "needs the Chrome pkg from a recipe run")
     def test_real_apple_built_payload_is_identical_serial_and_parallel(self):
         import hashlib
-        from pkgtools import XarArchive
+        from linuxpkgtools import XarArchive
         digests = {}
         for n in (1, 8):
             with WithThreads(n), tempfile.TemporaryDirectory() as d:
@@ -130,7 +130,7 @@ class RealDiskImage(unittest.TestCase):
 
     @unittest.skipUnless(os.path.exists(DMG), "needs work/apps/dl/Adium.dmg")
     def test_extraction_is_identical_at_any_thread_count(self):
-        from pkgtools.dmg import DmgImage
+        from linuxpkgtools.dmg import DmgImage
         digests = {}
         for n in (1, 8):
             with WithThreads(n), tempfile.TemporaryDirectory() as d, DmgImage(self.DMG) as im:
@@ -141,8 +141,8 @@ class RealDiskImage(unittest.TestCase):
     @unittest.skipUnless(os.path.exists(DMG), "needs work/apps/dl/Adium.dmg")
     def test_each_chunk_is_decoded_about_once(self):
         """Files are written in on-disk order. In catalog order VLC's image decoded every chunk 2.2 times."""
-        from pkgtools import udif
-        from pkgtools.dmg import DmgImage
+        from linuxpkgtools import udif
+        from linuxpkgtools.dmg import DmgImage
         calls = []
         descriptor = udif.Partition.__dict__["_decode"]          # the staticmethod object itself, to restore exactly
         original = descriptor.__func__
